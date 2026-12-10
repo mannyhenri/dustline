@@ -56,10 +56,14 @@ One step at a time. A step is ticked only when its tests and all earlier tests p
 
 - Interface base: the 15 designed screens drawn by code in `packages/app/src/screens`, with
   code-drawn lettering and paper parts in `packages/render`. They show fixed sample content until
-  the steps that feed them (31 to 44) are built. Measured on 2026-12-10: `npm test` 66 of 66 pass;
-  `npm run test:visual` 15 of 15 pass, likeness to the designs from 0.911 (duel) to 0.968
-  (newspaper) against a floor of 0.86. Panels and wording follow the designs; the illustrations
-  are simpler flat-vector versions of the painted originals.
+  the steps that feed them (31 to 44) are built. Measured on 2026-12-10 after the
+  illustrations were redrawn by hand in two passes: `npm test` 66 of 66 pass; `npm run test:visual`
+  15 of 15 pass, likeness from 0.944 (main-menu) to 0.971 (town-day, newspaper) against a floor
+  of 0.86, and fine detail (128 x 72 grid) from 0.904 (main-menu) to 0.954 (pause-settings)
+  against a floor of 0.90. Panels and wording follow the designs; the illustrations are close
+  hand-drawn vector versions of the painted originals, not pixel copies. Largest remaining gaps:
+  the riding/main-menu landscape (mesa, river, grass), the storm horse and thunderhead, and the
+  map's canyon country. `cli.ts score` and `cli.ts zoom` (see `docs/SCREENS.md`) show where.
 
 ## Next
 

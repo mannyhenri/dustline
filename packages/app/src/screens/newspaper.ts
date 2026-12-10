@@ -1,5 +1,5 @@
 // The newspaper: the front page of the Dry Fork Sentinel. Design: Screen-design-for-Dustline-printed-pa8.png
-import { FACES, circle, ellipse, g, line, n, path, poly, rect, rng, star, svgDoc, text, textWidth } from '@dustline/render';
+import { FACES, circle, dPoly, dSmooth, ellipse, g, line, n, path, poly, rect, rng, star, svgDoc, text, textWidth } from '@dustline/render';
 import type { Face, FaceName } from '@dustline/render';
 
 const K = '#3a2922';
@@ -28,9 +28,9 @@ const DATELINE: Face = { ...FACES.roman, weight: 15, serifWeight: 9, gap: 23, sp
 const STYLES: Record<string, Face> = {
   body: BODY,
   /** Place names that open a story. */
-  lead: { ...FACES.roman, weight: 13, serifWeight: 8, wide: 0.98, gap: 24 },
+  lead: { ...FACES.romanBold, weight: 25, serifWeight: 13, wide: 1, gap: 25 },
   /** The opening words of a classified notice. */
-  notice: { ...FACES.romanBold, weight: 19, wide: 1.12, gap: 26 },
+  notice: { ...FACES.romanBold, weight: 27, serifWeight: 14, wide: 1.06, gap: 27 },
   italic: { ...FACES.italic, weight: 11 },
   bold: { ...FACES.romanBold, weight: 20 },
 };
@@ -116,293 +116,548 @@ const hr = (x0: number, x1: number, y: number, w = 2) => line(x0, y, x1, y, { st
 const vr = (x: number, y0: number, y1: number, w = 2) => line(x, y0, x, y1, { stroke: K, 'stroke-width': w });
 
 // ---------------------------------------------------------------------------------------------
-// Engraving parts. Each is drawn in the units of its own picture and placed by a transform.
+// Engraving tools. Everything below is drawn in canvas units, read off the design.
 
-/** A cloud in outline: a row of puffs standing on a flat base line. */
-function lineCloud(x0: number, x1: number, y: number, puffs: [number, number, number][], sw: number, fill = PAGE): string {
-  let out = '';
-  for (const [cx, cy, r] of puffs) out += circle(cx, cy, r, { fill, stroke: K, 'stroke-width': sw });
-  for (const [cx, cy, r] of puffs) out += circle(cx, cy, r - sw / 2, { fill });
-  out += rect(x0, y, x1 - x0, puffs.reduce((m, p) => Math.max(m, p[2]), 0) * 2, { fill });
-  out += path(`M${n(x0)} ${n(y)}L${n(x1)} ${n(y - sw * 0.3)}L${n(x1 - (x1 - x0) * 0.2)} ${n(y + sw)}L${n(x0 + (x1 - x0) * 0.1)} ${n(y + sw * 0.9)}Z`, { fill: K });
+const INKLINE = { fill: 'none', stroke: K, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
+
+/** A hard-cornered inked shape. */
+const cut = (p: number[], fill: string, sw = 2.2) =>
+  path(dPoly(p), sw ? { fill, stroke: K, 'stroke-width': sw, 'stroke-linejoin': 'round' } : { fill });
+/** A rounded inked shape through the points. */
+const soft = (p: number[], fill: string, sw = 2.2) =>
+  path(dSmooth(p, true), sw ? { fill, stroke: K, 'stroke-width': sw, 'stroke-linejoin': 'round' } : { fill });
+/** A pen stroke through the points. */
+const pen = (p: number[], w = 1.6, smooth = true) => path(smooth ? dSmooth(p) : dPoly(p, false), { ...INKLINE, 'stroke-width': w });
+/** A leather strap: a pale band with an inked edge. */
+const strap = (p: number[], w = 2.6, fill = CREAM, edge = 1) =>
+  path(dSmooth(p), { ...INKLINE, 'stroke-width': w + edge * 2 }) + path(dSmooth(p), { ...INKLINE, stroke: fill, 'stroke-width': w });
+
+/** Path data for one lock of hair: a tapered curl from a root `w` wide to a fine tip, bowed sideways by `bend`. */
+function dLock(x0: number, y0: number, x1: number, y1: number, w: number, bend: number): string {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, px = -dy / len, py = dx / len;
+  const cx = (x0 + x1) / 2 + px * bend, cy = (y0 + y1) / 2 + py * bend;
+  return `M${n(x0 + px * w / 2)} ${n(y0 + py * w / 2)}Q${n(cx + px * w * 0.3)} ${n(cy + py * w * 0.3)} ${n(x1)} ${n(y1)}`
+    + `Q${n(cx - px * w * 0.3)} ${n(cy - py * w * 0.3)} ${n(x0 - px * w / 2)} ${n(y0 - py * w / 2)}Z`;
+}
+/** A head of hair: a mass along `base` with locks streaming from it, each [rootX, rootY, tipX, tipY, width, bend]. */
+function hair(base: number[], locks: number[][], fill: string, sw = 1.4): string {
+  let d = dSmooth(base, true);
+  for (const l of locks) d += dLock(l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!);
+  return path(d, { fill: K, stroke: K, 'stroke-width': sw * 2, 'stroke-linejoin': 'round' }) + path(d, { fill });
+}
+
+/** Path data for a row of billows: each pair of neighbouring points is bridged by a bump `h[i]` high. */
+function dBumps(p: number[], h: number[]): string {
+  let d = `M${n(p[0]!)} ${n(p[1]!)}`;
+  for (let i = 0; i < p.length / 2 - 1; i++) {
+    const x0 = p[i * 2]!, y0 = p[i * 2 + 1]!, x1 = p[i * 2 + 2]!, y1 = p[i * 2 + 3]!;
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const k = (h[i] ?? 0) * 1.33, nx = ((y1 - y0) / len) * k, ny = (-(x1 - x0) / len) * k;
+    const ex = (x1 - x0) * 0.08, ey = (y1 - y0) * 0.08;
+    d += `C${n(x0 + nx + ex)} ${n(y0 + ny + ey)} ${n(x1 + nx - ex)} ${n(y1 + ny - ey)} ${n(x1)} ${n(y1)}`;
+  }
+  return d;
+}
+
+/** A cloud in outline, its line swelling on the upper right of every billow, standing on inked base strokes. */
+function cloud(p: number[], h: number[], base: number[][], sw = 1.3, swell = 1.8): string {
+  const d = dBumps(p, h) + 'Z';
+  let out = path(d, { fill: K, stroke: K, 'stroke-width': sw, 'stroke-linejoin': 'round' });
+  out += path(d, { fill: PAGE, transform: `translate(${n(-swell * 0.45)} ${n(swell)})` });
+  for (const b of base) out += path(dPoly(b), { fill: K });
   return out;
 }
 
-/** Billows of dust: puffs with an inked edge, merged into one mass. */
-function billows(puffs: [number, number, number][], sw: number, fill: string): string {
-  let out = '';
-  for (const [cx, cy, r] of puffs) out += circle(cx, cy, r, { fill, stroke: K, 'stroke-width': sw });
-  for (const [cx, cy, r] of puffs) out += circle(cx, cy, r - sw / 2, { fill });
-  return out;
+/** A mass of rolling dust: billows along the top, closed along the ground. */
+function dust(p: number[], h: number[], floor: number, fill = CREAM): string {
+  const d = `${dBumps(p, h)}L${n(p[p.length - 2]!)} ${n(floor)}L${n(p[0]!)} ${n(floor)}Z`;
+  let crease = '';
+  for (let i = 0; i < p.length / 2 - 1; i++) {
+    const x0 = p[i * 2]!, y0 = p[i * 2 + 1]!, x1 = p[i * 2 + 2]!, y1 = p[i * 2 + 3]!, hh = h[i] ?? 0;
+    if (hh < 8 || i % 2 === 1) continue;
+    // A short curl under the left shoulder of the billow, where it rolls over the one behind.
+    const mx = x0 + (x1 - x0) * 0.3, my = y0 + (y1 - y0) * 0.3 + hh * 0.9;
+    crease += `M${n(mx - 3)} ${n(my - 3)}Q${n(mx)} ${n(my + 3)} ${n(mx + (x1 - x0) * 0.32)} ${n(my + 1)}`;
+  }
+  return path(d, { fill }) + path(dBumps(p, h), { ...INKLINE, 'stroke-width': 2.2 }) + path(crease, { ...INKLINE, 'stroke-width': 1.5 });
 }
 
-/** A dark line of distant scrub: a strip with a ragged top. */
-function scrubLine(x0: number, x1: number, y: number, h: number, seed: number, fill = DARK): string {
-  const r = rng(seed);
-  const p: number[] = [x0, y];
-  const steps = Math.max(4, Math.round((x1 - x0) / (h * 0.45)));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const lift = Math.min(1, t * 7, (1 - t) * 7);
-    p.push(x0 + (x1 - x0) * t, y - h * lift * (0.35 + r() * 0.65));
+/** A sage bush: slender serrated fronds fanning from a short foot centred on `cx` out to the given tips. */
+function sage(cx: number, y: number, tips: number[]): string {
+  let d = '', lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < tips.length; i += 2) {
+    const tx = tips[i]!, ty = tips[i + 1]!, bx = cx + (tx - cx) * 0.42;
+    lo = Math.min(lo, bx); hi = Math.max(hi, bx);
+    const len = Math.hypot(tx - bx, ty - y) || 1;
+    const ux = (tx - bx) / len, uy = (ty - y) / len, px = -uy, py = ux;
+    const w = Math.max(2.4, len * 0.1);
+    const at = (t: number, o: number) => `${n(bx + ux * len * t + px * w * o)} ${n(y + uy * len * t + py * w * o)}`;
+    // Each side climbs to the tip, throwing off small leaves that point up and out.
+    const leaf = (s: number, t: number) => [at(t - 0.06, s * (1 - t * 0.85)), at(t + 0.07, s * (2.1 - t * 1.2)), at(t + 0.01, s * (0.8 - t * 0.7))];
+    const up = [0.22, 0.4, 0.57, 0.74].flatMap((t) => leaf(-1, t));
+    const down = [0.8, 0.64, 0.47, 0.3].flatMap((t) => leaf(1, t).reverse());
+    d += `M${at(0, -1)}L${up.join('L')}L${at(1, 0)}L${down.join('L')}L${at(0, 1)}Z`;
   }
-  p.push(x1, y);
-  return poly(p, { fill });
-}
-
-/** A sage bush: a fan of ragged blades from one root. */
-function sageBush(x: number, y: number, s: number, seed: number, blades = 11): string {
-  const r = rng(seed);
-  let d = '';
-  for (let i = 0; i < blades; i++) {
-    const a = (-82 + (164 * i) / (blades - 1) + (r() - 0.5) * 10) * (Math.PI / 180);
-    const len = s * (0.62 + 0.38 * Math.cos(a * 0.9)) * (0.7 + r() * 0.4);
-    const ux = Math.sin(a), uy = -Math.cos(a);
-    const px = -uy, py = ux;
-    const w = len * 0.055;
-    const at = (t: number, o: number) => `${n(x + ux * len * t + px * w * o)} ${n(y + uy * len * t + py * w * o)}`;
-    d += `M${at(0, -0.6)}L${at(0.3, -1)}L${at(0.36, -2.1)}L${at(0.46, -0.9)}L${at(0.62, -0.8)}L${at(0.7, -1.7)}L${at(0.78, -0.6)}L${at(1, 0)}`
-      + `L${at(0.8, 0.6)}L${at(0.72, 1.6)}L${at(0.6, 0.8)}L${at(0.48, 0.9)}L${at(0.4, 2)}L${at(0.3, 1)}L${at(0, 0.6)}Z`;
-  }
+  d += `M${n(lo - 14)} ${n(y + 2)}L${n(lo - 2)} ${n(y - 4)}L${n((lo + hi) / 2)} ${n(y - 7)}L${n(hi + 2)} ${n(y - 4)}L${n(hi + 16)} ${n(y + 2.6)}L${n((lo + hi) / 2)} ${n(y + 4)}Z`;
   return path(d, { fill: DARK });
 }
 
-/** A low tuft of grass: a flat fan of spikes. */
-function grassTuft(x: number, y: number, s: number, seed: number): string {
+/** A low tuft of grass: a flat fan of spikes on a stroke of ground. */
+function grassTuft(x: number, y: number, s: number, seed: number, tall = 0.5): string {
   const r = rng(seed);
   let d = '';
   const blades = 11;
   for (let i = 0; i < blades; i++) {
     const t = (i / (blades - 1)) * 2 - 1;
     const bx = x + t * s * 0.6, w = s * 0.07;
-    const tx = x + t * s * (0.95 + r() * 0.2), ty = y - s * (0.42 + r() * 0.2) * (1.05 - Math.abs(t) * 0.75);
+    const tx = x + t * s * (0.9 + r() * 0.2), ty = y - s * (tall + r() * 0.16) * (1.05 - Math.abs(t) * 0.8);
     d += `M${n(bx - w)} ${n(y)}L${n(tx)} ${n(ty)}L${n(bx + w)} ${n(y)}Z`;
   }
-  d += `M${n(x - s)} ${n(y)}L${n(x + s * 1.1)} ${n(y - s * 0.03)}L${n(x + s * 0.6)} ${n(y + s * 0.06)}L${n(x - s * 0.7)} ${n(y + s * 0.05)}Z`;
+  d += `M${n(x - s * 1.15)} ${n(y - 0.4)}L${n(x + s * 1.2)} ${n(y - s * 0.03)}L${n(x + s * 0.6)} ${n(y + s * 0.07)}L${n(x - s * 0.7)} ${n(y + s * 0.06)}Z`;
   return path(d, { fill: DARK });
 }
 
-/** A small engraved pine. */
-function inkPine(x: number, y: number, h: number): string {
-  const w = h * 0.26;
-  const p: number[] = [x, y - h];
-  for (let i = 1; i <= 4; i++) { const t = i / 4; p.push(x + w * t, y - h + h * t * 0.94, x + w * t * 0.45, y - h + h * t * 0.94); }
-  p.push(x, y);
-  for (let i = 4; i >= 1; i--) { const t = i / 4; p.push(x - w * t * 0.45, y - h + h * t * 0.94, x - w * t, y - h + h * t * 0.94); }
-  return poly(p, { fill: DARK });
-}
-
-const INKLINE = { fill: 'none', stroke: K, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
-
-/** The mesa and pines to the left of the masthead. Units: half pixels of the page. */
-function mastheadLeft(): string {
-  let out = '';
-  out += lineCloud(485, 845, 128, [[545, 128, 10], [575, 118, 22], [620, 112, 36], [665, 116, 24], [700, 126, 14], [730, 128, 8]], 4);
-  out += lineCloud(705, 852, 213, [[750, 213, 8], [775, 209, 13], [800, 213, 8]], 3.5);
-  // The mesa: a lit cap, a cliff, a lower bench and the slope running out to the right.
-  out += path('M150 266L166 150L176 108L250 96L290 84L426 94L438 150L470 160L542 172L556 214L640 240L690 246L780 266Z', { fill: PAGE, stroke: K, 'stroke-width': 4, 'stroke-linejoin': 'round' });
-  out += path('M426 94L438 150L470 160L476 200L560 250L640 264L690 246L640 240L556 214L542 172L470 160Z', { fill: DARK });
-  out += path('M290 84L296 98L426 106L426 94Z', { fill: DARK, opacity: 0.85 });
-  let d = '';
-  for (const [x, y0, y1] of [[196, 112, 168], [226, 106, 150], [262, 100, 176], [300, 104, 150], [334, 104, 190], [366, 106, 160], [398, 104, 200], [416, 110, 170], [498, 170, 200], [520, 174, 212]] as const)
-    d += `M${x} ${y0}L${x + 4} ${y1}`;
-  out += path(d, { ...INKLINE, 'stroke-width': 3.5 });
-  out += path('M330 196L380 190L470 232M250 262L330 240L420 250M470 258L560 250', { ...INKLINE, 'stroke-width': 3 });
-  const pines: [number, number][] = [[92, 70], [128, 132], [150, 92], [176, 100], [208, 78], [240, 64], [262, 52], [288, 66], [312, 42], [338, 48], [366, 36], [396, 30]];
-  for (const [x, h] of pines) out += inkPine(x, 266, h);
-  out += path('M72 266L780 266L700 259L120 259Z', { fill: K });
-  return g({ transform: 'scale(0.5)' }, out);
-}
-
-/** The butte to the right of the masthead. Units: half pixels of the page. */
-function mastheadRight(): string {
-  let out = '';
-  out += lineCloud(2125, 2468, 135, [[2215, 135, 12], [2240, 122, 20], [2275, 120, 32], [2315, 124, 22], [2350, 133, 14], [2385, 135, 8]], 4);
-  out += path('M2130 260L2250 236L2300 222L2390 214L2398 196L2440 194L2452 212L2470 206L2520 186L2562 160L2570 108L2598 100L2604 82L2690 80L2700 110L2736 150L2742 112L2764 112L2778 172L2850 204L2926 236L2926 260Z',
-    { fill: PAGE, stroke: K, 'stroke-width': 4, 'stroke-linejoin': 'round' });
-  out += path('M2690 80L2700 110L2736 150L2742 112L2764 112L2778 172L2850 204L2926 236L2926 260L2880 244L2790 214L2720 196L2700 160L2672 150L2670 96Z', { fill: DARK });
-  out += path('M2562 160L2570 108L2584 104L2580 162Z', { fill: DARK });
-  out += path('M2620 86L2622 150M2646 84L2650 160M2440 196L2446 214M2520 190L2600 176L2700 196M2470 216L2560 204M2300 226L2400 222', { ...INKLINE, 'stroke-width': 3.5 });
-  out += scrubLine(2300, 2926, 262, 26, 31);
-  out += scrubLine(2500, 2800, 236, 14, 32);
-  out += path('M2130 262L2926 262L2926 254L2240 254Z', { fill: K });
-  return g({ transform: 'translate(500 0) scale(0.5)' }, out);
-}
-
-/** A spoked coach wheel. */
-function wheel(x: number, y: number, r: number, ry: number): string {
-  const cx = 0, cy = 0;
-  let out = circle(cx, cy, r, { fill: CREAM, stroke: K, 'stroke-width': 8 });
-  out += circle(cx, cy, r * 0.76, { fill: PAGE, stroke: K, 'stroke-width': 6 });
+/** A coach wheel seen a little from the side: an upright oval rim with its thickness showing on one edge. */
+function wheel(cx: number, cy: number, rx: number, ry: number, side: number): string {
+  let out = ellipse(cx + side * 3.4, cy + 1, rx, ry, { fill: CREAM, stroke: K, 'stroke-width': 2.2 });
+  out += ellipse(cx, cy, rx, ry, { fill: CREAM, stroke: K, 'stroke-width': 2.2 });
+  const ix = rx - 7.4, iy = ry - 8.6;
+  out += ellipse(cx, cy, ix, iy, { fill: DARK, stroke: K, 'stroke-width': 2 });
   let d = '';
   for (let i = 0; i < 12; i++) {
-    const a = (i * 30 + 8) * (Math.PI / 180);
-    d += `M${n(cx + Math.cos(a) * r * 0.16)} ${n(cy + Math.sin(a) * r * 0.16)}L${n(cx + Math.cos(a) * r * 0.76)} ${n(cy + Math.sin(a) * r * 0.76)}`;
+    const a = ((i + 0.5) / 12) * Math.PI * 2;
+    d += `M${n(cx + Math.cos(a) * 4)} ${n(cy + Math.sin(a) * 6)}L${n(cx + Math.cos(a) * (ix - 1))} ${n(cy + Math.sin(a) * (iy - 1))}`;
   }
-  out += path(d, { fill: 'none', stroke: K, 'stroke-width': 15, 'stroke-linecap': 'butt' });
-  out += path(d, { fill: 'none', stroke: CREAM, 'stroke-width': 6, 'stroke-linecap': 'butt' });
-  out += circle(cx, cy, r * 0.22, { fill: CREAM, stroke: K, 'stroke-width': 6 });
-  out += circle(cx, cy, r * 0.07, { fill: K });
-  return g({ transform: `translate(${n(x)} ${n(y)}) scale(1 ${Math.round((ry / r) * 1000) / 1000})` }, out);
-}
-
-/** A leg as a jointed stroke with an inked edge, ending in a hoof. */
-function leg(p: number[], fill: string, hoof: string, w0 = 44, w1 = 22): string {
-  let out = '';
-  const m = p.length / 2;
-  const seg = (i: number, extra: number, color: string) => {
-    const w = w0 + ((w1 - w0) * i) / (m - 2 || 1);
-    return line(p[i * 2]!, p[i * 2 + 1]!, p[i * 2 + 2]!, p[i * 2 + 3]!, { stroke: color, 'stroke-width': w + extra, 'stroke-linecap': 'round' });
-  };
-  for (let i = 0; i < m - 1; i++) out += seg(i, 10, K);
-  for (let i = 0; i < m - 1; i++) out += seg(i, 0, fill);
-  const hx = p[m * 2 - 2]!, hy = p[m * 2 - 1]!;
-  const ang = Math.atan2(hy - p[m * 2 - 3]!, hx - p[m * 2 - 4]!) * (180 / Math.PI) - 90;
-  out += g({ transform: `translate(${n(hx)} ${n(hy)}) rotate(${n(ang)})` },
-    path('M-13 -6L13 -6L17 14L-17 14Z', { fill: hoof, stroke: K, 'stroke-width': 5, 'stroke-linejoin': 'round' }));
+  out += path(d, { fill: 'none', stroke: K, 'stroke-width': 5.2 });
+  out += path(d, { fill: 'none', stroke: CREAM, 'stroke-width': 3.2 });
+  out += ellipse(cx, cy, 8.4, 11.6, { fill: CREAM, stroke: K, 'stroke-width': 2 });
+  out += ellipse(cx - side * 1.8, cy, 4.6, 7, { fill: CREAM, stroke: K, 'stroke-width': 1.6 });
   return out;
 }
 
-/** A galloping coach horse in harness, facing right. Drawn about its shoulder. */
-function coachHorse(dx: number, dy: number, coat: string, shade: string, face: string): string {
+/** Sky and far country behind the coach. */
+function coachCountry(): string {
   let out = '';
-  // Far-side legs first, then the body, then the near legs.
-  out += leg([730, 890, 790, 990, 742, 1056, 700, 1118], shade, K, 56, 24);
-  out += leg([985, 890, 1066, 950, 1056, 1026, 1010, 1092], shade, K, 46, 22);
-  // Tail.
-  out += path('M700 790C640 800 600 840 556 900C600 892 630 886 650 870C640 900 620 920 600 936C660 920 700 880 716 840Z', { fill: coat, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M690 810C650 826 620 856 590 888M700 830C676 850 656 880 632 906', { ...INKLINE, 'stroke-width': 4 });
-  // Body, neck and head in one outline.
-  out += path('M690 800C700 750 780 736 880 750C930 720 990 660 1022 612L1030 584L1048 606L1064 600L1070 624C1096 660 1128 720 1140 762C1144 784 1124 800 1104 790C1090 772 1070 760 1052 752C1046 800 1030 840 1012 870C1016 910 990 948 940 956C880 964 800 952 750 940C700 920 676 860 690 800Z',
-    { fill: coat, stroke: K, 'stroke-width': 7, 'stroke-linejoin': 'round' });
-  // Shading under the belly and behind the shoulder.
-  out += path('M750 940C800 952 880 964 940 956C970 950 996 926 1008 896C950 922 840 926 760 904Z', { fill: shade, opacity: 0.55 });
-  // Mane.
-  out += path('M1030 596C990 600 950 628 928 660L950 656L912 700L946 692L896 740L940 732L900 764C940 760 980 720 1006 672C1020 646 1030 620 1030 596Z', { fill: DARK, stroke: K, 'stroke-width': 4, 'stroke-linejoin': 'round' });
-  // Face markings and bridle.
-  out += path('M1064 640C1080 680 1100 730 1112 770L1128 778C1120 730 1096 672 1074 632Z', { fill: face, opacity: face === coat ? 0 : 1 });
-  out += circle(1074, 682, 7, { fill: K });
-  out += circle(1128, 772, 4, { fill: K });
-  out += path('M1038 630L1084 742M1050 606L1100 700M1056 740L1112 716M1040 660L1078 640', { fill: 'none', stroke: K, 'stroke-width': 11, 'stroke-linecap': 'round' });
-  out += path('M1038 630L1084 742M1050 606L1100 700M1056 740L1112 716M1040 660L1078 640', { fill: 'none', stroke: CREAM, 'stroke-width': 5, 'stroke-linecap': 'round' });
-  out += circle(1084, 742, 8, { fill: CREAM, stroke: K, 'stroke-width': 4 });
-  // Collar, breast strap and girth.
-  const straps = 'M900 752C876 800 880 880 916 950M826 748C846 810 848 880 832 950M902 810C950 836 990 846 1014 860';
-  out += path(straps, { fill: 'none', stroke: K, 'stroke-width': 19, 'stroke-linecap': 'round' });
-  out += path(straps, { fill: 'none', stroke: CREAM, 'stroke-width': 11, 'stroke-linecap': 'round' });
-  // Near legs.
-  out += leg([765, 890, 850, 1000, 792, 1066, 762, 1126], coat, K, 62, 26);
-  out += leg([965, 900, 1010, 996, 950, 1046, 906, 1098], coat, CREAM, 50, 24);
-  return g({ transform: `translate(${n(dx)} ${n(dy)})` }, out);
+  out += cloud([443, 604, 470, 597, 487, 594, 513, 588, 549, 584, 609, 582, 633, 590, 656, 598, 699, 603],
+    [0.3, 0.6, 6, 7.5, 19, 4, 3.5, 1.2], [[443, 604.6, 600, 601.4, 640, 603, 602, 605.4], [586, 597.6, 660, 597.2, 699, 603.4, 650, 600.6, 600, 600.4]]);
+  out += cloud([710, 603, 740, 596, 753, 592, 762, 590, 786, 578, 820, 576, 844, 584, 866, 592, 884, 598.4],
+    [0.2, 0.4, 3, 9, 12, 5, 0.8, 0.4], [[710, 603.6, 790, 599, 828, 599.4, 780, 602], [782, 595.6, 850, 595.4, 884, 598.6, 846, 599.2, 800, 598.6]]);
+  out += cloud([685, 663, 707, 658.4, 729, 656, 743, 659, 766, 663.2], [0.2, 6.5, 2.4, 0.3], [[685, 663.4, 730, 661.6, 766, 663.2, 730, 665]], 1.2, 1.4);
+
+  // The left mesa: a long table stepping down to the right, its clefts in shadow.
+  out += cut([404, 643, 425, 640, 443, 637, 447, 630, 462, 627.4, 478, 627, 493, 629, 520, 630, 533, 632, 539, 640, 545, 652,
+    562, 655, 570, 658, 576, 672, 583, 685, 600, 691, 622, 698, 600, 700, 404, 700], PAGE, 2.2);
+  out += rect(404, 692, 222, 12, { fill: PAGE });
+  let shade = '';
+  shade += 'M427 640L431 640L424 666L421 664Z';
+  shade += 'M441 638L447 631L441 655L430 669L435 652Z';
+  shade += 'M459.4 631L461.4 631L460.4 641Z';
+  shade += 'M470 631L473.6 631L466 652L461.4 664Z';
+  shade += 'M480 654L482 655L478.4 667Z';
+  shade += 'M493 629L503.4 630L508 660L515 675L526 688L509 676L500 667L497.4 650Z';
+  shade += 'M519.4 631L522.6 631L523.4 641Z';
+  shade += 'M527 632L533 632L539 640L545 652L562 655L570 658L576 672L583 685L600 691L622 698L592 693L570 685L560 679L553 660L546 655L551 676L558 686L549 676L540 656L533 642Z';
+  shade += 'M556 659L560 660L568 679L563.4 676.4Z';
+  out += path(shade, { fill: DARK, stroke: K, 'stroke-width': 0.8, 'stroke-linejoin': 'round' });
+  out += cut([554.6, 660, 557.4, 660.6, 564.6, 677, 562, 675.4], PAGE, 0);
+  out += pen([527, 675, 540, 680, 550, 683, 558, 690], 1.6);
+  out += path('M543 692L548 695M568 698L574 700M585 700.6L590 702', { ...INKLINE, 'stroke-width': 1.5 });
+  // Timber along its foot.
+  out += cut([404, 692, 420, 690, 425, 686, 428, 690, 432, 684, 436, 678, 440, 686, 445, 690, 450, 684, 455, 678, 458, 683,
+    463, 692, 468, 696, 472, 690, 476, 694, 480, 690, 484, 697, 490, 700, 496, 698, 500, 702, 506, 703, 512, 704, 520, 706,
+    530, 708, 538, 710, 500, 709.4, 480, 709, 465, 710, 450, 712, 470, 716, 478, 718, 460, 717.4, 445, 715, 425, 717.4, 404, 717.4], DARK, 0.8);
+  out += path('M432 734L438 733.4L438 735ZM443 733L456 732.4L456 734.4L444 734.6Z', { fill: DARK });
+
+  // The far butte with its two pillars.
+  out += cut([761, 698, 777, 689, 787, 676, 801, 670, 807, 664, 810, 648, 811, 639, 817.5, 638, 818.4, 652, 820, 648, 821.5, 626,
+    838, 625, 846, 627, 860.6, 628.5, 863, 642.5, 867, 654, 871, 659.5, 873, 640, 882, 640, 884, 659.5, 888, 664, 891, 671, 912, 681,
+    912, 700, 761, 700], PAGE, 2.2);
+  shade = 'M837.6 625.6L840.2 626L839.6 646L838 642.6Z';
+  shade += 'M846 627L860.6 628.5L863 642.5L867 654L871 659.5L872.4 648L877.4 641L882 640L884 659.5L888 664L891 671L912 681L912 689L895 681L880 672L872 665L862 661L852 663L848 661L847 640Z';
+  shade += 'M812.6 640L814.2 640L813.4 656L811.6 662Z';
+  out += path(shade, { fill: DARK, stroke: K, 'stroke-width': 0.8, 'stroke-linejoin': 'round' });
+  out += cut([849.6, 630, 852, 631, 853.4, 644, 851, 641], PAGE, 0);
+  out += cut([801, 674.6, 820, 672.6, 846, 671, 822, 674], K, 0);
+  out += cut([818, 690.4, 850, 687, 861, 684.6, 863, 680.6, 866, 684, 871, 687.6, 912, 687.4, 912, 690, 860, 689.6], DARK, 0.8);
+  // The small butte before it.
+  out += cut([679.4, 703, 706, 699, 742.5, 690.5, 752, 685, 756.5, 678.5, 763.5, 677, 770.5, 677, 773, 680, 784.5, 680.6, 777, 689,
+    770.5, 694.7, 761, 698, 730, 706], PAGE, 2.2);
+  out += cut([679.4, 703, 706, 699, 742.5, 690.5, 752, 685, 753, 687.6, 743, 693.6, 706, 701.6], DARK, 0.6);
+  out += cut([706, 704.6, 742.5, 695.6, 750, 692, 744, 697.6], DARK, 0.6);
+  out += cut([763.5, 677.6, 765, 678, 765, 686, 763.8, 684], K, 0);
+  out += cut([761, 698, 770.5, 694.7, 777, 689, 784.5, 680.6, 780, 688.4, 773, 695], DARK, 0.6);
+  out += cut([773, 692.6, 784, 692.2, 784, 693.8], K, 0);
+  // Scrub across the middle distance.
+  out += cut([681, 726.5, 706, 721.4, 712, 719.6, 716, 721, 722, 718, 728, 720, 734, 716.6, 740, 718.6, 745, 714, 749, 716, 753.6, 710.5,
+    758, 713.6, 762, 712, 767.6, 718, 773, 715, 778, 717, 784.5, 713.8, 789, 715, 795.7, 709.5, 800, 711.6, 807, 706.7, 812, 708.6,
+    818, 703.5, 823, 704.6, 829, 698, 834, 702, 840.5, 704.5, 846, 701.6, 851.7, 704, 857, 700.6, 863, 699.7, 867, 701, 871, 696.5,
+    876, 699.6, 882.5, 699, 888, 700.6, 893.7, 698, 900, 700.6, 912, 700, 912, 711.5, 891, 711.5, 863, 715.7, 829, 718.6, 801, 721.4,
+    767.6, 725.6, 737, 730.4, 756.5, 724.8, 720, 726], DARK, 0.8);
+  out += cut([818, 713.5, 830, 709, 842, 704.5, 838, 709, 826, 713.4], PAGE, 0);
+  out += cut([887, 718.6, 897, 714.6, 912, 713.5, 912, 717.6], DARK, 0.6);
+  out += path('M711 743.8L717 743.4L717 745.2ZM721.5 743.8L727 743.6L727 745.4L721.5 745.2ZM728.5 744.6L737 744.2L734 746Z', { fill: DARK });
+  return out;
 }
 
-/** The stagecoach engraving. Units are those of the design crop it was traced from. */
-function stagecoach(): string {
+/** The coach itself: body, boots, roof load and running gear. */
+function coachBody(): string {
   let out = '';
-  // Sky.
-  out += lineCloud(120, 806, 190, [[240, 188, 18], [290, 168, 30], [350, 160, 40], [420, 150, 46], [505, 140, 64], [585, 152, 44], [645, 166, 28], [700, 190, 14]], 6.5);
-  out += lineCloud(850, 1305, 186, [[960, 182, 22], [1010, 160, 34], [1075, 150, 50], [1140, 158, 36], [1200, 168, 24], [1250, 186, 12]], 6.5);
-  out += lineCloud(745, 955, 352, [[805, 352, 10], [838, 344, 18], [872, 352, 11]], 6);
-  // Left mesa.
-  out += path('M30 292L120 270L134 262L252 262L262 290L384 300L404 334L452 338L478 396L560 442L30 442Z', { fill: PAGE, stroke: K, 'stroke-width': 6.5, 'stroke-linejoin': 'round' });
-  out += path('M252 262L262 290L292 392L330 404L300 300Z M384 300L404 334L436 420L470 430L452 338Z M452 338L478 396L560 442L500 436Z', { fill: DARK });
-  out += path('M60 300L56 350M96 292L100 330M168 276L160 350M208 270L214 330M340 306L350 370', { ...INKLINE, 'stroke-width': 5.5 });
-  out += scrubLine(30, 300, 480, 52, 11) + scrubLine(30, 180, 450, 44, 14);
-  out += path('M30 470L330 480L300 494L140 490L30 496Z', { fill: DARK });
-  // Right buttes.
-  out += path('M790 520L940 440L954 398L1018 396L1030 426L1090 380L1100 292L1134 286L1140 262L1254 258L1262 300L1272 296L1310 296L1322 392L1368 410L1368 520Z', { fill: PAGE, stroke: K, 'stroke-width': 6.5, 'stroke-linejoin': 'round' });
-  out += path('M1100 292L1134 286L1128 352L1096 372Z M1254 258L1262 300L1272 296L1280 380L1250 372L1236 300Z M1310 296L1322 392L1300 388Z', { fill: DARK });
-  out += path('M1170 270L1168 330M1206 266L1210 340M986 400L990 424M1040 430L1180 396L1320 400', { ...INKLINE, 'stroke-width': 5.5 });
-  out += scrubLine(770, 1368, 522, 60, 12);
-  out += scrubLine(1000, 1368, 470, 30, 13);
-  // The plain: short dashes of ground.
-  const r = rng(77);
-  let dashes = '';
-  for (let i = 0; i < 46; i++) {
-    const x = 50 + r() * 1290, y = 540 + r() * 880, len = 14 + r() * 40;
-    if (y > 560 && y < 1130 && x > 60 && x < 1340) continue;
-    dashes += `M${n(x)} ${n(y)}L${n(Math.min(1360, x + len))} ${n(y)}`;
+  // Running gear and the front boot, in shadow.
+  out += cut([462, 818, 476, 812, 494, 838, 502, 843, 566, 850, 572, 845, 590, 800, 603.6, 748, 612, 728, 626, 724, 640, 740,
+    662, 768, 690, 776, 712, 788, 704, 798, 676, 806, 660, 816, 650, 826, 646, 850, 640, 875, 628, 892, 606, 904, 585, 890,
+    547, 881, 534, 884, 531, 896, 517, 896, 514, 882, 500, 880, 470, 864, 458, 840], DARK, 2.2);
+  // The leather rear boot: a lit tan hide, creased where it is strapped down.
+  out += soft([466, 762, 455, 768, 447, 780, 441, 793, 432, 803, 424, 814, 426, 824, 440, 828, 458, 824, 472, 815, 470, 790], TAN, 2.2);
+  out += soft([466, 764, 470, 790, 472, 815, 462, 821, 464, 800, 462, 780], DARK, 0);
+  out += soft([428, 818, 440, 816, 452, 818, 446, 826, 432, 825], BROWN, 0);
+  out += pen([458, 772, 450, 786, 446, 800], 1.6) + pen([447, 800, 440, 810, 436, 820], 1.4) + pen([452, 770, 446, 777], 1.2);
+  out += pen([432, 806, 438, 808, 444, 812], 1.3) + pen([462, 790, 457, 806, 452, 814], 1.3);
+  out += cut([440, 794, 444, 790, 446, 798, 441, 804], TAN_LIGHT, 0);
+  // The load on the roof.
+  out += cut([492, 730, 497, 722, 506, 719, 516, 720, 521, 712, 530, 707.6, 541, 706, 550, 709, 556, 714, 562, 718, 570, 713.6, 580, 711,
+    590, 712, 598, 716, 603, 722, 605, 730], DARK, 2);
+  out += cut([522, 719.6, 525, 713, 532, 709.4, 541, 708, 548, 711, 551, 716, 545, 719, 534, 718], TAN, 1);
+  out += cut([531, 711.6, 540, 710, 545, 712.4, 537, 713.4], TAN_LIGHT, 0);
+  out += cut([499, 727, 501, 723.4, 508, 721.4, 516, 722.4, 519, 726, 512, 727.6], BROWN, 1);
+  out += cut([541, 727, 546, 721.6, 556, 720, 563, 722.6, 560, 727], TAN, 1);
+  out += cut([569, 721, 572, 716, 580, 713.4, 588, 714.6, 591, 719, 584, 721.6], BROWN, 1);
+  out += cut([574, 716.6, 580, 715, 585, 716.4, 579, 717.6], TAN, 0);
+  // The roof rail.
+  out += cut([474, 730, 549, 725, 603, 723.6, 603, 730.5, 549, 732, 474, 737], DARK, 0);
+  out += cut([512, 730.6, 546, 728.4, 546, 731, 512, 733.4], TAN, 0) + cut([553, 728.4, 584, 727, 584, 729.6, 553, 731], TAN, 0);
+  out += strap([474, 737, 511, 734, 549, 732, 588, 730.6, 603, 730.5], 1.7, CREAM, 0.9);
+  for (const x of [473.6, 509, 549, 587, 602.4]) {
+    const top = 728.6 - (x - 473) * 0.048, foot = 737 - (x - 473) * 0.05;
+    out += strap([x, top, x + 0.2, foot], 1.6, CREAM, 0.9);
   }
-  out += path(dashes + 'M80 548L130 548M850 572L900 572M1010 640L1060 640M1250 1120L1330 1120M860 1128L900 1128', { ...INKLINE, 'stroke-width': 5 });
-  // Shadow under the team.
-  out += path('M800 1166L1310 1160L1290 1190L1060 1196L980 1186L830 1194Z', { fill: DARK });
-  out += path('M100 1158L420 1150L600 1170L420 1192L180 1186Z', { fill: DARK });
+  out += strap([473, 728.6, 511, 726, 549, 723.6, 602, 722.4, 622, 724], 2.2, CREAM, 1);
+  // Roof: a pale arched band.
+  const roofTop = [461, 744, 480, 740.5, 505, 737.5, 530, 736, 560, 735.8, 590, 736.6, 607, 738];
+  const roofFoot = [605, 746.5, 590, 745, 560, 744, 530, 744.4, 505, 746, 480, 749.5, 464, 753];
+  out += cut([...roofTop, ...roofFoot], CREAM, 2.2);
+  out += pen([463, 748.6, 480, 745, 505, 741.8, 530, 740.4, 560, 740, 590, 740.8, 606, 742.4], 1.2);
+  // Body: lighter panels above the belt, deeper below.
+  const leftEdge = [464, 754, 466, 775, 470, 795, 476, 814, 484, 828, 494, 838, 502, 843];
+  const rightEdge = [572, 845, 582, 822, 590, 800, 598, 775, 603.6, 748];
+  out += cut([...leftEdge, 520, 847, 540, 850, 566, 850, ...rightEdge], TAN_LIGHT, 0);
+  out += path(`${dSmooth([477, 810, 505, 812.5, 530, 814, 555, 812.5, 585, 808])}L582 822L572 845L566 850L540 850L520 847L502 843L494 838L484 828Z`, { fill: TAN });
+  out += cut([...leftEdge, 520, 847, 540, 850, 566, 850, ...rightEdge], 'none', 2.2);
+  out += pen([477, 810, 505, 812.5, 530, 814, 555, 812.5, 585, 808], 1.5);
+  // Pale corner posts following the curve of the body.
+  out += cut([464, 754, 466, 775, 470, 795, 476, 814, 484, 828, 494, 838, 497.4, 835.6, 488, 825.6, 480.4, 812, 474.6, 794, 470.6, 775, 468.6, 754], CREAM, 1.5);
+  out += cut([603.6, 748, 598, 775, 590, 800, 582, 822, 572, 845, 568, 843, 577.6, 821, 585.6, 799, 593.4, 774, 599, 748], CREAM, 1.5);
+  // Door stiles below the belt.
+  out += cut([503.6, 812.6, 508.6, 813, 509.4, 846, 505, 845], CREAM, 1.3) + cut([543.6, 813.4, 549, 813, 549.6, 850, 544.6, 850], CREAM, 1.3);
+  // Windows: pale frames, dark glass with a glint.
+  const light = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) => {
+    const cx = (x0 + x1 + x2 + x3) / 4, cy = (y0 + y1 + y2 + y3) / 4;
+    const inset = (x: number, y: number) => [x + Math.sign(cx - x) * 3.4, y + Math.sign(cy - y) * 4];
+    return cut([x0, y0, x1, y1, x2, y2, x3, y3], CREAM, 1.8)
+      + cut([...inset(x0, y0), ...inset(x1, y1), ...inset(x2, y2), ...inset(x3, y3)], DARK, 1.2)
+      + cut([x0 + 5, y0 + 9, x0 + 6.4, y0 + 7, x3 + 6.6, y3 - 12, x3 + 5.4, y3 - 9], CREAM, 0);
+  };
+  out += light(478, 754, 504, 752, 504.5, 804, 481.4, 802);
+  out += light(551, 750, 583, 751.5, 580, 803, 551.5, 804);
+  out += cut([509, 750, 548, 750, 548.5, 814, 509.5, 814], CREAM, 1.8);
+  out += cut([513.6, 754, 542.4, 754, 542.4, 799, 513.6, 799], DARK, 1.2);
+  out += cut([515.6, 762, 517, 760, 517, 790, 515.6, 792], CREAM, 0);
+  out += path('M512.4 806L512.4 803.6L540 803.6L540 806', { ...INKLINE, 'stroke-width': 1.5 }) + ellipse(527, 810, 1.6, 0.9, { fill: K });
+  out += path('M522 817.6L523.6 817.6', { ...INKLINE, 'stroke-width': 1.4 });
+  // Lamps.
+  out += rect(469, 761, 7, 12.6, { rx: 2.2, fill: CREAM, stroke: K, 'stroke-width': 2 });
+  out += rect(585, 755.6, 10, 12, { rx: 3, fill: CREAM, stroke: K, 'stroke-width': 2.6 });
+  // The sill the body hangs on.
+  out += cut([499, 846, 520, 850.4, 545, 853, 571, 852, 573, 857, 546, 859.6, 520, 857, 501, 852.6], CREAM, 1.6);
+  out += pen([510, 852, 530, 854.6], 1);
+  // Driver's seat, the box under it, the side lamp and the dash rail.
+  out += rect(616, 775.5, 23, 21.5, { fill: TAN_LIGHT, stroke: K, 'stroke-width': 1.6 });
+  out += cut([614, 767.5, 642, 767.5, 644, 770.6, 642, 774, 614, 774], CREAM, 1.8);
+  out += pen([615, 770.8, 642, 770.8], 0.9);
+  out += rect(600, 781, 21, 11, { rx: 3, fill: TAN, stroke: K, 'stroke-width': 2 });
+  out += rect(613, 782.4, 7, 8.2, { rx: 2, fill: DARK });
+  out += path(dSmooth([641, 774, 640, 796, 646, 806, 658, 808, 666, 802, 672, 788, 678, 784, 706, 784]), { ...INKLINE, stroke: CREAM, 'stroke-width': 1.7 });
+  out += path('M610 802L609.4 832M600 829L620 828M606 832L601 838', { ...INKLINE, stroke: CREAM, 'stroke-width': 1.5 });
+  out += path('M616.6 754L620 765M667 772.6L672.6 783M685 777.6L686.6 781.6', { ...INKLINE, stroke: CREAM, 'stroke-width': 1.8 });
+  return out;
+}
 
-  // The far horse, the pole, then the near horse.
-  out += coachHorse(196, 4, DARK, '#33241f', TAN);
-  out += path('M620 900L1010 842L1014 858L624 918Z', { fill: CREAM, stroke: K, 'stroke-width': 5, 'stroke-linejoin': 'round' });
+/** The driver on the box, reins in both hands. */
+function coachDriver(): string {
+  let out = '';
+  // Far arm reaching forward, then the body.
+  out += cut([662, 724, 672, 732, 679, 736, 677, 744, 668, 742.6, 658, 736], DARK, 2);
+  out += soft([640, 699, 650, 697.6, 661, 703, 664.4, 712, 666.3, 721, 670, 730, 675, 738, 671, 745, 662, 748, 664, 760, 640, 757,
+    631, 751, 629, 740.6, 626, 733, 624, 725, 626, 714.6, 628, 706.8, 634, 701], DARK, 2.2);
+  // Shirt sleeve.
+  out += cut([631, 706, 637.7, 708.8, 641.6, 714.6, 642.3, 718.5, 639, 725, 637.7, 731, 649.4, 733.5, 650.7, 739.3, 645.5, 740.6,
+    632.5, 738, 629.3, 732.8, 628, 722.4, 627.3, 712], BROWN, 1.6);
+  out += path('M636 710.6L639.6 716L640 720M632 727L636.6 728.6M640 735L646 736', { ...INKLINE, 'stroke-width': 1.3 });
+  // Gloved hands.
+  out += circle(679.6, 740, 4.2, { fill: CREAM, stroke: K, 'stroke-width': 2.6 });
+  out += ellipse(659.4, 737.4, 6.4, 4.8, { fill: CREAM, stroke: K, 'stroke-width': 1.8 });
+  out += cut([650.4, 733, 653.6, 733.4, 653.4, 741.6, 650.6, 741], CREAM, 1.5);
+  // Legs: the thigh along the seat, the boot dropping to the footboard.
+  out += cut([628, 760, 633.8, 753.6, 643, 752.6, 652, 755, 657.9, 760, 657, 764, 652, 765.3, 649.4, 770.5, 643, 764, 633.8, 762.7], BROWN, 1.6);
+  out += cut([649.4, 770.5, 652, 765.3, 657, 764, 660, 774, 661, 784, 654, 785, 652, 777], DARK, 1.6);
+  out += path(dLock(654, 772, 662, 792, 6, 2) + dLock(657, 773, 658, 788, 4, -1), { fill: BROWN });
+  // Head and hat: a lit face with a dark moustache under a flat-crowned, wide-brimmed hat.
+  out += cut([647, 692, 662, 692.6, 662.4, 699, 659, 703.6, 653, 705, 648.6, 701], PAGE, 1.4);
+  out += cut([646, 692, 649.4, 692.6, 649.6, 700.6, 648.4, 702.6, 646.4, 699], DARK, 0);
+  out += cut([654, 700, 659.6, 699.6, 660.4, 702.4, 657.4, 703.6, 655, 702], DARK, 0);
+  out += cut([654, 694, 662, 694.4, 661.4, 696.2, 655, 696], DARK, 0);
+  out += cut([646.6, 689, 647, 679.6, 649.6, 676.4, 655, 677.4, 660.6, 676, 662.6, 679, 663, 689, 655, 690.4], DARK, 2);
+  out += soft([632, 689, 640, 686.5, 652, 686.6, 664, 687.6, 672, 690.5, 668, 693.5, 655, 695, 642, 693.5, 634, 691.5], DARK, 2);
+  out += cut([650, 679.5, 648.4, 684.6, 653.4, 683.4], BROWN, 0);
+  out += path('M641.6 688.6L661 690.6', { ...INKLINE, stroke: TAN, 'stroke-width': 1.3 });
+  return out;
+}
 
-  // The coach. Running gear and far wheels in shadow.
-  out += path('M236 860L560 800L600 760L850 700L870 740L760 860L640 930L560 960L300 950Z', { fill: DARK, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += circle(760, 1010, 58, { fill: 'none', stroke: K, 'stroke-width': 12 });
-  // Rear boot with its leather cover.
-  out += path('M176 640C130 650 96 700 92 750C110 780 150 792 190 792Z', { fill: BROWN, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M150 656C134 690 130 730 142 782', { ...INKLINE, 'stroke-width': 5 });
-  // Driver's box and footboard.
-  out += path('M552 560L640 600L760 640L870 730L840 760L700 700L660 860L548 880Z', { fill: DARK, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M578 640L660 640L664 664L582 664Z', { fill: TAN_LIGHT, stroke: K, 'stroke-width': 5, 'stroke-linejoin': 'round' });
-  out += path('M650 690C640 730 660 750 760 740', { fill: 'none', stroke: CREAM, 'stroke-width': 6, 'stroke-linecap': 'round' });
-  out += path('M560 780L580 800M572 760L572 840M556 800L590 800', { fill: 'none', stroke: CREAM, 'stroke-width': 4, 'stroke-linecap': 'round' });
-  // Body: light upper panels over a deeper belly.
-  out += path('M172 596L556 566L548 790C500 850 420 866 320 862C250 858 200 836 186 800Z', { fill: TAN_LIGHT, stroke: K, 'stroke-width': 7, 'stroke-linejoin': 'round' });
-  out += path('M186 760L548 730L548 790C500 850 420 866 320 862C250 858 200 836 186 800Z', { fill: TAN });
-  out += path('M172 596L556 566L548 790C500 850 420 866 320 862C250 858 200 836 186 800Z', { fill: 'none', stroke: K, 'stroke-width': 7, 'stroke-linejoin': 'round' });
-  out += path('M290 592L294 858M400 584L404 856M186 760L548 730', { ...INKLINE, 'stroke-width': 5 });
-  for (const [x0, y0, x1, y1] of [[212, 614, 274, 728], [306, 606, 386, 722], [416, 598, 492, 714]] as const) {
-    out += path(`M${x0} ${y0}L${x1} ${y0 - 5}L${x1 + 2} ${y1 - 5}L${x0 + 2} ${y1}Z`, { fill: CREAM, stroke: K, 'stroke-width': 5, 'stroke-linejoin': 'round' });
-    out += path(`M${x0 + 9} ${y0 + 9}L${x1 - 8} ${y0 + 4}L${x1 - 6} ${y1 - 13}L${x0 + 11} ${y1 - 9}Z`, { fill: DARK });
-  }
-  out += rect(506, 612, 14, 22, { fill: CREAM, stroke: K, 'stroke-width': 4, rx: 4 });
-  // Roof, rail and luggage.
-  out += path('M250 540C250 500 290 486 330 500C350 474 420 474 440 500C470 484 530 490 540 524L540 546L250 560Z', { fill: TAN, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M440 500C470 484 530 490 540 524L540 546L452 550Z', { fill: DARK });
-  out += path('M330 500C322 516 324 536 330 552M290 520L300 512M370 498L390 492', { ...INKLINE, 'stroke-width': 4.5 });
-  out += path('M198 548L592 518M198 548L200 582M280 542L282 574M370 535L372 568M460 528L462 562M548 521L550 556M592 518L596 552', { fill: 'none', stroke: K, 'stroke-width': 10, 'stroke-linecap': 'round' });
-  out += path('M198 548L592 518M198 548L200 582M280 542L282 574M370 535L372 568M460 528L462 562M548 521L550 556M592 518L596 552', { fill: 'none', stroke: CREAM, 'stroke-width': 4, 'stroke-linecap': 'round' });
-  out += path('M162 600L170 578L552 548L562 572Z', { fill: CREAM, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
+/** The off-side horse: bay head and neck, dark body, both forelegs thrown forward. */
+function farHorse(): string {
+  let out = '';
+  // Hind leg seen between the near horse's legs.
+  out += soft([640, 850, 654, 862, 653, 900, 657, 915, 664, 934, 668, 944, 656, 945, 648, 926, 642, 900, 636, 870], DARK, 2);
+  out += path(`${dSmooth([688, 876, 697, 903, 695, 924, 687, 932, 677, 929, 672, 918, 666, 900, 668, 884], true)}${dSmooth([676.6, 908, 685, 906.4, 688.6, 915, 686.4, 924, 680, 924.6], true)}`,
+    { fill: DARK, stroke: K, 'stroke-width': 1.8, 'fill-rule': 'evenodd', 'stroke-linejoin': 'round' });
+  // Body.
+  out += soft([857, 798, 858.5, 812, 857, 826, 857.6, 834, 854, 848, 852, 859, 850, 870, 840, 880, 829, 882, 804, 883, 774, 881,
+    750, 876, 745, 850, 770, 835, 800, 830, 835, 837, 844, 815, 852, 796], DARK, 2.2);
+  // Forelegs: one reaching, one folded.
+  out += soft([851, 868, 867, 878.6, 874, 885.5, 875.5, 894.5, 869.5, 908, 864, 917, 861.6, 926.4, 853.6, 929.5, 844.5, 934.3,
+    835.5, 935.5, 833.6, 929.8, 837.7, 920.7, 844.5, 919.5, 853.6, 918.4, 857, 908, 861.6, 894.5, 858, 887.7, 844.5, 883, 832, 880], DARK, 2.2);
+  out += soft([822, 882, 819.5, 897, 815, 908, 808, 916, 797, 923, 787.7, 929.8, 787.7, 942, 782, 950, 776.4, 949, 774, 940,
+    779.8, 929.8, 790, 919.5, 801.4, 912.7, 806, 906, 808, 892, 803.6, 879], DARK, 2.2);
+  out += soft([806, 872, 850, 866, 848, 878, 830, 880.6, 806, 881], DARK, 0);
+  // Harness marks on the dark coat.
+  out += path('M772 860C770 866 768 872 767 876M785.6 858C787 866 790 874 792.4 881M788.6 858C790 866 793 874 795 880M842 853.6C842.6 860 841 868 838 873',
+    { ...INKLINE, stroke: CREAM, 'stroke-width': 1.4 });
+  // Neck and shoulder.
+  out += cut([858, 765, 846, 772, 834, 779, 824, 790, 814, 806, 797, 818, 793, 836, 820, 834, 835, 838, 839, 830, 844, 816, 848, 803, 853, 794, 855, 789], TAN, 1.8);
+  out += cut([854, 789, 869, 807, 875, 812, 878, 819, 868, 822, 859, 813, 857.4, 799, 853, 796], DARK, 1.6);
+  // Mane, blown back off the crest.
+  out += hair([860, 757, 848, 757, 836, 763, 824, 773, 814, 785, 806, 800, 820, 806, 834, 790, 846, 777, 856, 768],
+    [[858, 757, 836, 746, 8, -4], [848, 759, 822, 755, 9, -5], [838, 764, 810, 766, 9, -5], [828, 771, 800, 778, 8, -4],
+      [818, 782, 796, 792, 7, -3], [810, 794, 792, 806, 6, -2]], DARK);
+  // Head.
+  out += cut([870, 764, 873.8, 751.7, 878.6, 761, 878, 767], BROWN, 1.8);
+  out += soft([858.5, 765, 866, 761, 878.3, 763.4, 885.5, 776, 891, 794, 895.4, 808.4, 894.5, 815.6, 889, 822, 882, 822.4, 878, 819,
+    874.7, 812, 869.3, 806.6, 856.7, 795.8, 854, 788.6, 854, 775], TAN, 2.2);
+  out += cut([856.6, 767, 858.5, 750, 864.6, 759.4, 866, 765.6], TAN, 1.8);
+  out += cut([859.4, 757, 861, 763, 863, 763.6], BROWN, 0);
+  out += cut([872, 763, 879, 763.4, 886, 774, 889.6, 784, 884, 777, 880, 769], DARK, 0);
+  out += cut([880.6, 774, 882.4, 775, 885, 787, 883, 784], CREAM, 0);
+  // Bridle.
+  out += strap([854.8, 772, 855.4, 792], 1.6);
+  out += strap([858.5, 770.6, 866, 767, 874.7, 765], 2.2);
+  out += strap([859, 772, 866, 790, 875, 809.3], 2);
+  out += strap([876.5, 802, 883, 799, 890, 797.6], 2.4);
+  out += circle(875, 809.3, 2.6, { fill: CREAM, stroke: K, 'stroke-width': 1.6 }) + circle(875, 809.3, 0.9, { fill: K });
+  out += circle(859, 771.6, 1.6, { fill: CREAM, stroke: K, 'stroke-width': 1.2 });
+  out += ellipse(872, 781.7, 2.7, 3, { fill: K }) + ellipse(887.4, 812, 1.9, 2.6, { fill: K });
+  out += pen([880, 820.4, 884, 818.6, 888, 819.6], 1.2);
+  // Collar and the strap dropping from it.
+  out += cut([799, 838.6, 820.7, 833.6, 829.7, 834, 846, 843.5, 842.4, 845.6, 835, 841.8, 817, 839.6], CREAM, 1.5);
+  out += cut([788.6, 819.6, 794.6, 820, 791.6, 834, 787, 833.6], CREAM, 1.4);
+  return out;
+}
 
-  // The driver.
-  out += path('M610 600L700 596L740 640L730 690L690 700L680 650L612 640Z', { fill: BROWN, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M690 640L720 700L690 706L672 660Z', { fill: DARK });
-  out += path('M604 600C596 540 606 490 640 470L690 470C712 500 716 560 706 600Z', { fill: DARK, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M610 596C600 540 610 496 640 474C624 520 630 560 650 596Z', { fill: BROWN });
-  out += path('M650 490C630 520 630 550 650 566L720 574L760 580L764 560L724 548L690 536L690 500Z', { fill: BROWN, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += ellipse(752, 566, 16, 13, { fill: CREAM, stroke: K, 'stroke-width': 5 });
-  out += ellipse(704, 556, 14, 12, { fill: CREAM, stroke: K, 'stroke-width': 5 });
-  out += path('M656 438L706 438L708 468C700 480 672 480 660 468Z', { fill: BROWN, stroke: K, 'stroke-width': 5, 'stroke-linejoin': 'round' });
-  out += path('M670 452L706 450L708 468C700 480 680 480 672 470Z', { fill: DARK });
-  out += path('M626 428C660 420 700 420 736 434C700 444 660 444 626 428Z', { fill: DARK, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  out += path('M662 428L668 398C680 390 700 392 708 400L712 430Z', { fill: DARK, stroke: K, 'stroke-width': 6, 'stroke-linejoin': 'round' });
-  // Reins.
-  out += path('M760 570C860 680 980 760 1084 772M716 566C800 640 840 650 900 664', { ...INKLINE, 'stroke-width': 5 });
-  out += path('M760 570C900 720 1100 770 1280 760', { ...INKLINE, 'stroke-width': 5 });
+/** The near horse: a dun at full gallop, hind legs gathered under, one foreleg folded. */
+function nearHorse(): string {
+  let out = '';
+  // Tail streaming down and back from the croup.
+  out += hair([653, 822, 645, 830, 642, 842, 648, 850, 655, 838],
+    [[651, 824, 608, 864, 16, -8], [647, 832, 610, 884, 16, -5], [647, 840, 620, 894, 14, -2], [651, 846, 636, 892, 10, 1],
+      [652, 826, 604, 846, 9, -7]], TAN);
+  out += path(dLock(646, 834, 614, 880, 6, -4) + dLock(648, 842, 624, 888, 5, -2) + dLock(649, 828, 612, 860, 4, -6), { fill: DARK });
+  // The off foreleg, in shadow.
+  out += soft([700, 872, 700, 896, 694, 912, 686, 930, 680, 944, 676, 953, 674, 961, 688, 964, 691, 950, 698, 938,
+    710, 922, 720, 908, 727, 894, 730, 876], DARK, 2.2);
+  // Near hind leg.
+  out += soft([660, 858, 692, 866, 690, 884, 678, 896, 670, 903, 668.6, 910, 672, 922, 676, 937.7, 674, 946, 664, 946,
+    662, 930, 653, 916, 648.6, 901, 649, 881, 647, 860], TAN, 2.2);
+  // Near foreleg: forearm thrust out, cannon folded back, hoof clear of the ground.
+  out += soft([745, 860, 749, 875, 767, 885.5, 776.4, 893.4, 778.6, 899, 774, 908, 767, 918.4, 764, 927.5, 762, 933.6, 753.6, 937.7,
+    748, 931, 754.8, 927.5, 762.7, 917, 769.6, 906, 766, 899.5, 753.6, 894.5, 740, 885.5, 735, 870], TAN, 2.2);
+  out += cut([776.4, 893.8, 778.4, 899, 774, 908, 767, 918.4, 764, 927.5, 762.4, 932.6, 759.4, 930, 765.6, 915, 771.6, 904, 771, 897], DARK, 0);
+  out += soft([749, 928.6, 743.4, 928.4, 733.6, 940, 735, 946.4, 746.8, 943.6, 754, 938, 754.6, 931.6], CREAM, 2.2);
+  out += pen([741, 931.6, 739.6, 938, 741, 944.6], 1.4);
+  // Body and neck.
+  out += soft([649, 824, 656, 814, 668, 808, 684, 805, 700, 806.4, 712, 810, 728, 810, 744, 806, 758, 796, 770, 781, 780, 769, 787, 768,
+    784, 794, 783, 801, 775, 812, 770, 826, 768.6, 837, 763, 850, 753, 861, 746, 866.6, 730, 875, 708, 873, 690, 868, 670, 867,
+    654, 863, 646.6, 850, 645.6, 836], TAN, 2.2);
+  out += cut([654, 858, 686, 865, 682, 877, 655, 875], TAN, 0) + cut([737, 866, 750, 862, 753, 876, 741, 879], TAN, 0);
+  // Muscle and shadow.
+  out += pen([674, 818, 670, 832, 667, 848], 1.6) + pen([686, 866, 681, 872, 684, 880], 1.4);
+  out += cut([772, 800, 779.4, 799, 776, 812, 771, 826, 769.6, 837, 765, 846, 766, 830, 768.6, 814], DARK, 0);
+  out += pen([746, 866, 750, 870, 748, 876], 1.3) + pen([735, 870, 741, 877, 752, 884], 1.2);
+  // Mane, in locks streaming back off the crest.
+  out += hair([789, 760, 780, 757, 766, 761, 752, 770, 738, 782, 724, 794, 710, 806, 728, 810, 744, 806, 758, 796, 770, 781, 780, 770, 788, 768],
+    [[786, 759, 762, 748, 8, -4], [776, 760, 748, 756, 9, -5], [764, 765, 734, 764, 10, -6], [752, 773, 722, 778, 10, -5],
+      [740, 783, 710, 792, 9, -4], [728, 794, 700, 806, 8, -3], [716, 803, 694, 814, 6, -2]], DARK);
+  // Head.
+  out += cut([797, 766, 800, 754.4, 804.6, 763, 803.6, 769], BROWN, 1.8);
+  out += soft([786, 766, 795, 763, 804.6, 768.8, 810, 776, 817, 794, 821.7, 808.4, 824.4, 813.8, 822.6, 819, 818, 823.7, 811.8, 824.6,
+    806.4, 821, 802, 815.6, 792, 804.8, 785.7, 799.4, 783, 794, 781.6, 780], TAN, 2.2);
+  out += cut([783, 768, 784, 751.7, 790.6, 761.6, 791.6, 767], TAN, 1.8);
+  out += cut([785.6, 758.6, 787, 765, 789.4, 765.6], BROWN, 0);
+  out += cut([806, 775, 808, 776, 810.6, 784.6, 808.4, 782], CREAM, 0);
+  out += cut([788, 801.6, 801, 813.6, 804, 819.6, 797, 813, 786, 803], DARK, 0);
+  // Bridle.
+  out += strap([782, 772.6, 782.4, 786, 783, 799], 1.6);
+  out += strap([785.7, 772.4, 793, 769, 801, 767], 2.3);
+  out += strap([786.4, 777.8, 794, 796, 802.4, 814], 2);
+  out += strap([802.8, 805.7, 810, 801.6, 819, 799.4], 2.5);
+  out += circle(785.8, 777, 1.7, { fill: CREAM, stroke: K, 'stroke-width': 1.2 });
+  out += ellipse(798, 784, 2.8, 3.1, { fill: K }) + ellipse(816, 815, 1.9, 2.7, { fill: K });
+  out += pen([808.6, 822.6, 813, 820.6, 817.6, 821.6], 1.2);
+  return out;
+}
 
-  out += coachHorse(0, 0, TAN, BROWN, TAN);
-  // Wheels, then the dust that rolls over them.
-  out += wheel(170, 938, 105, 152);
-  out += wheel(468, 986, 83, 106);
-  out += billows([[60, 1090, 34], [110, 1060, 40], [150, 1110, 44], [210, 1130, 40], [262, 1110, 36], [100, 1130, 44], [330, 1120, 40], [370, 1070, 44], [420, 1040, 40],
-    [440, 1110, 50], [500, 1130, 46], [560, 1120, 40], [600, 1090, 44], [650, 1110, 44], [700, 1140, 38], [740, 1150, 30], [280, 1150, 36], [380, 1150, 40], [620, 1150, 36]], 6, CREAM);
-  out += path('M40 1160L780 1160L800 1178L640 1170L520 1186L380 1174L200 1188L40 1176Z', { fill: PAGE });
-  out += path('M100 1168L230 1172L380 1162L520 1174L660 1160L790 1172', { ...INKLINE, 'stroke-width': 5 });
+/** Straps, pole and reins: everything that ties the team to the coach. */
+function coachHarness(): string {
+  let out = '';
+  // Saddle strap and girth, then the breast collar.
+  out += strap([709, 812, 705.6, 832, 707, 852, 712, 870, 717, 880], 3.8);
+  out += strap([738, 808, 739.6, 822, 745, 832, 750, 838], 5.4);
+  out += pen([742.6, 812, 743.6, 824, 748, 832], 0.9);
+  // The pole and its swingletree.
+  out += cut([600, 866.5, 634, 860, 748, 837, 752, 840, 770, 845, 775, 848.4, 768, 850, 750, 845, 635, 864.8, 600, 870.6], CREAM, 1.8);
+  out += cut([752, 840, 764, 838.6, 770, 841, 760, 842.6], CREAM, 1.4);
+  out += ellipse(708, 848.2, 1.7, 1, { fill: K }) + ellipse(740, 841.4, 1.8, 1, { fill: K }) + ellipse(661, 857.6, 0.9, 0.9, { fill: K });
+  // Reins: one pair down to the near horse's bit, one across to the far horse, and the whip.
+  out += path('M682 745L736 778', { ...INKLINE, 'stroke-width': 2.6 });
+  out += path(dSmooth([664, 742, 686, 766, 712, 786, 730, 795]), { ...INKLINE, 'stroke-width': 3.2 });
+  out += path(dSmooth([664, 742, 686, 766, 712, 786, 730, 795]), { ...INKLINE, stroke: TAN_LIGHT, 'stroke-width': 0.9 });
+  out += strap([722, 790.6, 734, 797, 748, 803, 774, 811, 800, 815], 2.2);
+  out += strap([820.7, 800, 836, 806, 852, 810, 873, 811.6], 1.6);
+  out += circle(802.4, 814, 2.8, { fill: CREAM, stroke: K, 'stroke-width': 1.6 }) + circle(802.4, 814, 1, { fill: K });
+  return out;
+}
+
+/** The stagecoach engraving. */
+function stagecoach(): string {
+  const x0 = 411.1, y0 = 541.1, w = 497, h = 535;
+  let out = coachCountry();
+  // Open ground: short strokes and the shadows thrown by team and dust.
+  out += path('M496 986L503 985.6L503 987.4ZM509 986.6L516 986.4L516 988L509 988ZM452.6 981.6L455 981.6L455 983ZM603 995.6L617 994.4L617 996.4L604 996.8Z'
+    + 'M596 1044L603 1044.4L603 1045.8L596 1045.4ZM666 995.6L680 995L697 996L680 997.4ZM718 942.6L728 942L728 943.8L718 944Z'
+    + 'M795 948.6L812 948L818 945.6L824 948L835 948.6L824 950L800 950Z', { fill: DARK });
+  out += cut([698, 962, 720, 961, 770, 963, 820, 967, 886, 972, 850, 972.6, 830, 974, 775, 975.4, 740, 973, 700, 972.4], DARK, 0.6);
+  out += cut([433.5, 964, 448, 962, 473.4, 965, 470, 967.6, 440, 967.6], DARK, 0.6);
+  out += cut([499, 960, 510, 967, 540, 968, 580, 970, 625, 977, 580, 975, 540, 974.6, 522, 973, 504, 969], DARK, 0.6);
+
+  out += farHorse();
+  out += coachBody();
+  out += coachDriver();
+  out += wheel(459, 875, 40, 60, -1);
+  out += wheel(574, 896, 27.5, 44, 1);
+  out += nearHorse();
+  out += coachHarness();
+
+  // Dust rolling off the wheels and the hooves.
+  // Two rows of small billows, the back row riding up over the wheels, the front row low on the road.
+  out += dust([404, 918, 426, 914, 446, 922, 466, 930, 482, 916, 500, 906, 524, 900, 546, 912, 568, 926, 590, 936, 612, 938, 636, 930,
+    660, 934, 680, 944, 697, 972],
+    [7, 9, 6, 7, 10, 12, 11, 10, 8, 9, 10, 9, 8, 6], 972);
+  out += dust([505, 968, 516, 952, 540, 946, 562, 956, 588, 950, 612, 956, 636, 950, 660, 958, 682, 962, 698, 972],
+    [6, 12, 9, 11, 10, 9, 10, 8, 4], 972);
+  out += dust([404, 962, 418, 950, 442, 954, 464, 956, 480, 970], [7, 10, 9, 4], 972);
+  out += path('M404 966L433 964.4L473 966L499 962L522 971L625 976L698 972L698 980L404 980Z', { fill: PAGE });
+  out += path('M404 965.4L420 963.6L434 965.4L418 966.6ZM425 962L432 957L436 962L444 958L449 963L458 959L462 964L473.4 965L470 968.6L440 969Z'
+    + 'M499 961L506 964L512 960L518 966L527 962L532 968L543 964L548 970L560 966L566 971L580 968L586 972L600 970L625 976.6L580 977L540 976.4L522 975L504 970.6Z'
+    + 'M640 970L648 965L653 969L662 964L668 969L680 965L690 970L698 972L660 973.6Z', { fill: DARK });
 
   // Foreground sage and grass.
-  out += sageBush(210, 1440, 220, 3, 13);
-  out += sageBush(1170, 1440, 210, 4, 13);
-  out += sageBush(1310, 1444, 120, 5, 8);
-  out += sageBush(90, 1444, 120, 6, 8);
-  out += grassTuft(410, 1280, 60, 1) + grassTuft(640, 1330, 90, 2) + grassTuft(930, 1300, 80, 3) + grassTuft(840, 1420, 110, 4)
-    + grassTuft(1290, 1130, 50, 5) + grassTuft(440, 1424, 40, 6);
-  // Frame.
-  out += rect(30, 30, 1338, 1440, { fill: 'none', stroke: K, 'stroke-width': 6 });
-  const k = 1 / 2.692;
-  return `<clipPath id="np-coach"><rect x="30" y="30" width="1338" height="1440"/></clipPath>`
-    + g({ transform: `translate(400 530) scale(${Math.round(k * 10000) / 10000})` }, g({ 'clip-path': 'url(#np-coach)' }, out),
-      rect(30, 30, 1338, 1440, { fill: 'none', stroke: K, 'stroke-width': 6 }));
+  out += sage(481, 1061, [436, 995, 456, 1002, 476, 985, 423, 1018, 420, 1036, 494, 997, 504.5, 1010, 515, 1028, 532.5, 1043, 545, 1048, 428, 1052]);
+  out += sage(838, 1061, [808, 1000, 823, 995, 844, 987, 867, 995, 887, 1010, 902.5, 1033, 897, 1051, 793, 1018, 772, 1035.6, 762, 1048]);
+  out += grassTuft(552, 1008, 27, 1) + grassTuft(641, 1025, 33, 2) + grassTuft(742, 1020, 30, 3, 0.4) + grassTuft(708, 1062, 36, 4)
+    + grassTuft(568, 1063, 18, 6) + grassTuft(878, 953, 22, 5, 0.42);
+  return `<clipPath id="np-coach"><rect x="${x0}" y="${y0}" width="${w}" height="${h}"/></clipPath>`
+    + g({ 'clip-path': 'url(#np-coach)' }, out)
+    + rect(x0, y0, w, h, { fill: 'none', stroke: K, 'stroke-width': 2.3 });
 }
 
-// ---------------------------------------------------------------------------------------------
-// The page.
+/** Path data for an inked pine: drooping tiers narrowing to a spike. */
+function dPine(x: number, base: number, top: number): string {
+  const h = base - top, tiers = Math.max(3, Math.round(h / 9));
+  let left = '', right = '';
+  for (let i = 0; i < tiers; i++) {
+    const y0 = top + (h * 0.94 * (i + 0.15)) / tiers, y1 = top + (h * 0.94 * (i + 1)) / tiers;
+    const w0 = h * 0.02 + (h * 0.11 * i) / tiers, w1 = h * 0.07 + (h * 0.2 * (i + 1)) / tiers;
+    left = `L${n(x - w1)} ${n(y1)}L${n(x - w0)} ${n(y0)}` + left;
+    right += `L${n(x + w0)} ${n(y0)}L${n(x + w1)} ${n(y1 + h * 0.01)}`;
+  }
+  return `M${n(x)} ${n(top)}${right}L${n(x + h * 0.035)} ${n(base - h * 0.06)}L${n(x + h * 0.035)} ${n(base)}L${n(x - h * 0.035)} ${n(base)}L${n(x - h * 0.035)} ${n(base - h * 0.06)}${left}Z`;
+}
+
+/** Masthead, left: a cliffed mesa stepping down to the right, pines at its foot, two clouds. */
+function mastheadLeft(): string {
+  let out = '';
+  out += cloud([240, 65, 254, 58, 271, 56.4, 279.6, 50, 297, 44.4, 331, 44.6, 345.6, 52, 356, 56.4, 385, 59.6, 418, 66],
+    [0.5, 2.5, 4, 5, 9.5, 3.5, 2.5, 1.5, 0.4], [[240, 65.2, 320, 63.4, 418, 66, 330, 66.6]], 1.7, 1.8);
+  out += cloud([350, 105.6, 364, 103.4, 373, 101.6, 393, 101.8, 402, 103.4, 425, 106], [0.3, 1.6, 5, 1.4, 0.3],
+    [[350, 105.6, 388, 104.8, 425, 106, 388, 107]], 1.1, 1.2);
+  // The mesa and its lower benches.
+  out += cut([72, 131, 77, 98, 82, 76, 88.2, 54, 104, 51.4, 125.6, 48.7, 131, 46.4, 145.4, 43, 163, 41.7, 187.2, 45.2, 211.4, 48.7,
+    212.6, 62, 213.6, 76, 218, 87, 233.4, 80.4, 248.8, 82.6, 270.8, 87, 272.6, 98, 275.2, 109, 301.6, 109, 312.6, 120, 328, 125.3,
+    385.2, 131], PAGE, 2);
+  let d = 'M122.6 49.6L127 49.2L124.6 68L122 90Z';                               // clefts in the cliff
+  d += 'M136 46.4L140 45.6L141.6 60L140 72Z';
+  d += 'M147.6 43.6L150 43.6L152.6 58L150.6 56Z';
+  d += 'M171 43.6L173.4 44L176.4 96L174 80Z';
+  d += 'M155.6 66L158 66.6L160 90L157 84Z';
+  d += 'M102 56L103.4 56L101.6 70ZM110.4 58L112 58L111.4 68ZM93 60L94.6 60L92 74Z';
+  d += 'M200 47L211.4 48.7L212.6 62L213.6 76L218 87L222 93L214 86L206 72L203 58Z';  // the cliff's shaded corner
+  d += 'M218 87L233.4 80.4L236 92L240 112L228 104L221 96Z';                        // first bench
+  d += 'M249.6 84L253 84.4L258 114L254 108ZM263 86.6L270.8 87L272.6 98L275.2 109L277 121L268 112Z';
+  d += 'M275.2 109L301.6 109L312.6 120L328 125.3L385.2 131L300 129.6L288 124L279 118Z'; // lowest bench and the fall of ground
+  out += path(d, { fill: DARK, stroke: K, 'stroke-width': 0.7, 'stroke-linejoin': 'round' });
+  out += pen([176, 88, 196, 96, 222, 106, 250, 118, 282, 128], 1.3);
+  out += pen([134, 88, 150, 84, 170, 86], 1);
+  out += cut([288, 111, 292, 111.4, 295, 119, 292, 118], PAGE, 0);
+  // Pines along the foot.
+  let pines = '';
+  for (const [x, top] of [[46.4, 96], [64, 65], [86, 80.4], [101.4, 96], [112, 106], [121, 98], [131, 108], [139, 100],
+    [152, 111], [161, 116], [169.6, 111], [178, 119], [185, 117], [192, 122], [198, 121], [205, 124.6], [211, 124], [218, 126.6]] as const) {
+    pines += dPine(x, 131.4, top);
+  }
+  out += path(pines, { fill: DARK });
+  out += cut([37.6, 122, 60, 119.4, 90, 120.6, 130, 121.4, 170, 124, 200, 127, 224, 130, 224, 132.4, 37.6, 132.4], DARK, 0);
+  out += path('M40 132L385.2 131.6', { ...INKLINE, 'stroke-width': 1.4 });
+  return out;
+}
+
+/** Masthead, right: a butte with two pillars on a long skirt of talus, a small mesa before it, one cloud. */
+function mastheadRight(): string {
+  let out = '';
+  out += cloud([1563, 67.2, 1577, 63.6, 1602.8, 59, 1611.6, 52.6, 1624, 47, 1652, 47.4, 1659, 53, 1672, 55, 1683, 59, 1700, 63, 1732.6, 67.6],
+    [0.3, 1.6, 3.6, 4, 8.4, 3.4, 3.6, 3, 1.4, 0.3], [[1563, 67.2, 1650, 65.4, 1732.6, 67.6, 1650, 68.4]], 1.3, 1.6);
+  // The whole rise in outline.
+  out += cut([1565.4, 129.7, 1600, 122, 1624, 117.4, 1627, 114.7, 1638, 114.7, 1641, 117.6, 1668.8, 113.4, 1693, 106, 1695.2, 104.6,
+    1699.6, 96.7, 1715, 96.7, 1719.4, 103.3, 1743.6, 102.4, 1757, 97, 1770, 91.4, 1776, 86, 1778.8, 82.6, 1781, 66, 1783.2, 51.8, 1792, 50.5,
+    1794.4, 66, 1796, 52, 1798.6, 40, 1820, 39.4, 1844.8, 40.6, 1848, 58, 1853.6, 82.6, 1862.4, 82.6, 1864, 68, 1866.8, 56.2, 1877.8, 54.9,
+    1882, 70, 1886.6, 84.8, 1902, 93.6, 1924, 104.6, 1950.4, 113.4, 1961.4, 117.8, 1961.4, 129.7], PAGE, 2);
+  let d = 'M1829.4 40.2L1844.8 40.6L1848 58L1853.6 82.6L1838 82L1836.6 64L1833.6 78L1831.4 60Z'; // the tower's shaded side
+  d += 'M1822 41L1824 41L1824.6 62L1822.6 56ZM1808 42L1809.4 42L1809 56Z';
+  d += 'M1853.6 82.6L1862.4 82.6L1864 68L1862 60L1856 62L1851 68Z';                            // the gap behind the right pillar
+  d += 'M1873 55.4L1877.8 54.9L1882 70L1886.6 84.8L1875 84Z';
+  d += 'M1788.6 51L1792 50.5L1794.4 66L1794 80.4L1790.6 78Z';
+  d += 'M1846 82L1886.6 84.8L1902 93.6L1924 104.6L1950.4 113.4L1961.4 117.8L1961.4 129.7L1948 121L1922 110L1898 99L1880 91L1852 87.6Z'; // the shaded east slope
+  d += 'M1715 96.7L1719.4 103.3L1736 102.8L1722 106.4L1712 104Z';                               // small mesa's face
+  d += 'M1638 114.7L1641 117.6L1652 116L1640 120L1632 119Z';
+  d += 'M1565.4 129.7L1600 122L1624 117.4L1627 114.7L1629 118L1612 123L1650 119.4L1668.8 113.4L1693 106L1680 113L1700 110L1730 104.6L1706 113L1680 119.6L1650 124L1620 127L1590 129.7Z'; // dark ground below the mesas
+  out += path(d, { fill: DARK, stroke: K, 'stroke-width': 0.7, 'stroke-linejoin': 'round' });
+  out += pen([1770, 91.4, 1790, 90, 1815, 92, 1840, 91.4, 1858, 93], 1.4);
+  out += pen([1757, 97, 1740, 106, 1716, 116, 1700, 122], 1.2);
+  out += pen([1856, 95, 1868, 104, 1888, 112, 1912, 119], 1.1);
+  // Scrub on the talus and the dark foot of the rise.
+  out += cut([1750, 119, 1758, 116, 1762, 117.4, 1768, 113.6, 1773, 115.6, 1779, 112, 1785, 114.4, 1791, 111, 1797, 113.4, 1804, 110.4, 1810, 113,
+    1817, 110, 1824, 112.6, 1831, 110.6, 1838, 113, 1846, 111.4, 1852, 114, 1860, 113.4, 1880, 119, 1910, 124, 1961.4, 126, 1961.4, 130.4,
+    1640, 130.4, 1690, 125, 1720, 122.6], DARK, 0.7);
+  out += cut([1778, 122.6, 1800, 119, 1828, 118.4, 1842, 120.6, 1820, 124.4, 1795, 125], PAGE, 0);
+  out += path('M1565.4 130L1961.4 130', { ...INKLINE, 'stroke-width': 1.6 });
+  return out;
+}
 
 function masthead(): string {
   let out = mastheadLeft() + mastheadRight();

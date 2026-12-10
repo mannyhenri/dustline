@@ -1,7 +1,7 @@
 // Postcard mode: the view framed as a printed postcard, with the controls that restyle and export it.
 // Design: Screen-design-for-Dustline-POSTCARD-M.png
 import {
-  EVENING, FACES, INK, circle, clip, cloud, dPoly, dSmooth, g, line, n, path, poly, rect, riderBack, rng, rule, shrubs, star, svgDoc, text, textWidth,
+  EVENING, FACES, INK, circle, clip, cloud, dPoly, g, line, n, path, poly, rect, riderBack, rule, star, svgDoc, text, textWidth,
 } from '@dustline/render';
 import type { TextOptions } from '@dustline/render';
 import { bigMesa, place, vistaForeground, vistaHillside, vistaLand, vistaSky } from './vista.ts';
@@ -58,82 +58,64 @@ function picture(): string {
   const view = clip('postcard-view', rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, { rx: 9 }));
   const put = (...parts: string[]) => place(VIEW.x - 62, VIEW.y, s, ...parts);
   // the clouds are the card's own: a small bank on the left and a tall one piled up on the right
-  const clouds = cloud(322, 186, 310, 60, p, 3) + cloud(1168, 236, 210, 70, p, 14) + cloud(700, 262, 660, 150, p, 5)
-    + cloud(905, 298, 170, 11, p, 8) + cloud(1150, 320, 90, 11, p, 9) + cloud(1300, 316, 80, 10, p, 12);
-  // the river runs wider on the card than on the riding screen
-  const river = path(dSmooth([1226, 730, 1400, 700, 1600, 682, 1800, 658, 1930, 640, 1964, 612, 1800, 598, 1650, 588, 1560, 590,
-    1680, 606, 1800, 622, 1856, 642, 1790, 676, 1650, 712, 1500, 748, 1350, 766, 1250, 758], true), { fill: p.water })
-    + path('M1300 732L1470 712M1500 724L1690 696M1560 704L1770 678M1690 628L1840 640M1400 744L1540 730M1740 664L1850 650M1620 600L1760 612',
-      { fill: 'none', stroke: p.waterLit, 'stroke-width': 4.5, 'stroke-linecap': 'round' })
-    + shrubs(1240, 768, 1520, 756, 10, 13, p.tree, p.treeLit, 21) + shrubs(1180, 716, 1400, 694, 8, 12, p.tree, p.treeLit, 23)
-    + shrubs(1560, 676, 1800, 650, 8, 10, p.tree, p.treeLit, 25) + shrubs(1820, 690, 2000, 676, 6, 11, p.tree, p.treeLit, 27);
-  // Gallows Canyon's own butte: three towers on a banded skirt, standing before the far ridge
-  const butte = poly([1010, 466, 1120, 430, 1190, 398, 1222, 372, 1330, 372, 1362, 400, 1392, 420, 1392, 466], { fill: '#d9603f' })
-    + poly([1222, 372, 1330, 372, 1362, 400, 1392, 420, 1392, 432, 1350, 414, 1322, 388, 1228, 388, 1196, 410, 1120, 442, 1120, 430, 1190, 398], { fill: '#f0a472' })
-    + poly([1150, 440, 1392, 440, 1392, 450, 1120, 452], { fill: '#f3c08a' })
-    + poly([1228, 374, 1226, 326, 1236, 312, 1262, 308, 1272, 316, 1276, 374], { fill: '#e2683f' })
-    + poly([1262, 308, 1272, 316, 1276, 374, 1290, 374, 1288, 334, 1280, 330], { fill: '#8f5a8a' })
-    + poly([1290, 374, 1290, 338, 1298, 330, 1308, 332, 1312, 374], { fill: '#e2683f' })
-    + poly([1312, 374, 1312, 334, 1320, 326, 1334, 330, 1338, 374], { fill: '#c9553c' })
-    + poly([1152, 398, 1154, 372, 1162, 366, 1170, 372, 1174, 398], { fill: '#c9553c' })
-    + path('M1010 466L1120 430L1190 398L1222 372L1228 374L1226 326L1236 312L1262 308L1272 316L1280 330L1288 334L1290 338L1298 330L1308 332L1312 334L1320 326L1334 330L1338 374L1362 400L1392 420',
-      { fill: 'none', stroke: '#6b3440', 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
-  // cloud shadow lying across the far fields, and the sage behind the near boulder
-  const shade = poly([760, 508, 900, 498, 1060, 506, 1150, 520, 1100, 536, 960, 532, 900, 544, 800, 530], { fill: '#8a5a6a', opacity: 0.75 })
-    + poly([1270, 596, 1392, 586, 1392, 628, 1300, 622], { fill: '#8a5a6a', opacity: 0.75 });
-  const r = rng(77);
-  let sage = '';
-  for (let i = 0; i < 26; i++) {
-    const x = 1096 + r() * 190, h = 60 + r() * 80, lean = (x - 1190) * 0.35 + (r() - 0.5) * 30;
-    sage += poly([x - 9, 852, x + lean, 852 - h, x + 9, 852], { fill: i % 3 === 0 ? '#6f7550' : i % 3 === 1 ? '#8c8f63' : '#a5a476', stroke: '#4a4a34', 'stroke-width': 1.2, 'stroke-linejoin': 'round' });
-  }
-  const boulder = poly([936, 872, 962, 800, 1010, 762, 1090, 752, 1128, 790, 1150, 892, 930, 892], { fill: '#e3a070', stroke: BROWN, 'stroke-width': 3.5, 'stroke-linejoin': 'round' })
-    + poly([1010, 762, 1090, 752, 1128, 790, 1150, 892, 1090, 892, 1076, 800], { fill: '#c57c58' })
-    + poly([962, 800, 1010, 762, 1076, 800, 1040, 806], { fill: '#f1bd8c' });
+  // cloud tones as the postcard design shows them
+  const cp = { ...p, cloudLit: '#fde1be', cloudShade: '#816e88' };
+  const clouds = cloud(322, 186, 310, 60, cp, 3) + cloud(1168, 236, 210, 70, cp, 14) + cloud(700, 262, 660, 150, cp, 5)
+    + cloud(905, 298, 170, 11, cp, 8) + cloud(1150, 320, 90, 11, cp, 9) + cloud(1300, 316, 80, 10, cp, 12);
   return `<defs>${view.def}</defs>`
     + g({ 'clip-path': view.ref },
       put(vistaSky(p, [68, 196, 306, 382, 470, 700], false)), clouds,
-      put(vistaLand(p, { waypoint: false })), butte, shade, put(river, bigMesa(p), vistaHillside(p), vistaForeground(p)), sage, boulder, put(riderBack(752, 1030, 0.94)))
+      put(vistaLand(p, { waypoint: false }), bigMesa(p), vistaHillside(p), vistaForeground(p), riderBack(752, 1030, 0.94)))
     + rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, { rx: 9, fill: 'none', stroke: BROWN, 'stroke-width': 2 });
 }
 
 // ---- the printed foot of the card ----
 
-/** A small butte on its talus, used on the postmark and the stamp. `x,y` is the middle of its base. */
+/** The butte as a printed mark: spires on a skirt, standing on a spread of ground. `x,y` is the middle of its base. */
 function butteMark(x: number, y: number, s: number, fill: string, pale: string): string {
   const k = (p: number[]) => p.map((v, i) => (i % 2 ? y + v * s : x + v * s));
-  return poly(k([-62, 0, -30, -14, -20, -22, -18, -50, -12, -58, -2, -58, 0, -64, 12, -66, 16, -56, 22, -54, 24, -22, 34, -14, 62, 0]), { fill })
-    + poly(k([-14, -52, -6, -54, -4, -26, -12, -24]), { fill: pale }) + poly(k([4, -60, 11, -61, 12, -26, 5, -26]), { fill: pale })
-    + poly(k([-34, -11, 0, -18, 30, -12, 8, -8, -10, -7]), { fill: pale })
-    + path(`M${n(x - 70 * s)} ${n(y + 4 * s)}L${n(x + 70 * s)} ${n(y + 4 * s)}M${n(x - 52 * s)} ${n(y + 12 * s)}L${n(x + 56 * s)} ${n(y + 12 * s)}M${n(x - 30 * s)} ${n(y + 20 * s)}L${n(x + 36 * s)} ${n(y + 20 * s)}`,
-      { stroke: fill, 'stroke-width': 3.2 * s, 'stroke-linecap': 'round', fill: 'none' });
+  return poly(k([-88, 0, -88, -6, -62, -13, -55, -17, -43, -17, -30, -24, -18, -30, -22, -32, -23, -48, -21, -50, -18, -49, -16, -34, -12, -36, -11, -58, -9, -61, -1, -61, 1, -58,
+    2, -40, 3, -58, 5, -61, 12, -61, 14, -57, 16, -36, 19, -33, 20, -44, 22, -46, 25, -44, 27, -30, 40, -24, 52, -17, 72, -12, 88, -8, 88, 0]), { fill })
+    + poly(k([-44, -17.6, 42, -17.6, 42, -16.4, -44, -16.4]), { fill: pale })
+    + poly(k([-8, -15, -4, -15, -24, -3, -40, -1]), { fill: pale }) + poly(k([2, -15, 5, -15, 14, -6, 9, -7]), { fill: pale })
+    + poly(k([8, -30, 10, -30, 20, -18, 17, -18]), { fill: pale }) + poly(k([-2, -38, -1, -38, 0, -22, -2, -22]), { fill: pale });
 }
 
 /** The round cancellation mark with its wavy lines. */
 function postmark(): string {
-  const cx = 118, cy = 1000;
+  const cx = 116, cy = 1000;
   let waves = '';
   for (let i = 0; i < 6; i++) {
     const y = 944 + i * 15;
     waves += `M162 ${y + 10}C184 ${y - 6} 204 ${y + 22} 226 ${y + 6}S262 ${y - 2} 278 ${y - 8 + i}`;
   }
-  return path(waves, pen(2.6, POSTMARK))
-    + circle(cx, cy, 80, { fill: CARD, stroke: POSTMARK, 'stroke-width': 3.2 })
-    + circle(cx, cy, 70, { fill: 'none', stroke: POSTMARK, 'stroke-width': 1.4 })
-    + butteMark(cx, cy + 22, 1.05, POSTMARK, CARD)
-    + path('M66 1040C90 1046 150 1046 172 1038M82 1052C104 1058 140 1058 158 1050', pen(2.4, POSTMARK));
+  const inside = clip('postcard-mark', circle(cx, cy, 67));
+  return `<defs>${inside.def}</defs>` + path(waves, pen(2.6, POSTMARK))
+    + circle(cx, cy, 78, { fill: CARD, stroke: POSTMARK, 'stroke-width': 3.2 })
+    + circle(cx, cy, 68, { fill: 'none', stroke: POSTMARK, 'stroke-width': 1.4 })
+    + g({ 'clip-path': inside.ref },
+      butteMark(cx + 4, 1024, 0.84, POSTMARK, CARD),
+      poly([40, 1027, 196, 1027, 180, 1042, 150, 1054, 110, 1068, 76, 1056, 50, 1040], { fill: POSTMARK }),
+      path('M112 1029L150 1043M128 1029L166 1038M96 1034L126 1048', pen(1.6, CARD)));
 }
 
-/** The DUSTLINE stamp with its perforated edge. */
+/** The DUSTLINE stamp with its scalloped edge. */
 function stamp(): string {
   const x = 1196, y = 920, w = 191, h = 158;
-  let teeth = '';
-  for (let px = x + 7; px < x + w - 2; px += 11.1) teeth += circle(px, y, 3.6, { fill: CARD }) + circle(px, y + h, 3.6, { fill: CARD });
-  for (let py = y + 7; py < y + h - 2; py += 11.1) teeth += circle(x, py, 3.6, { fill: CARD }) + circle(x + w, py, 3.6, { fill: CARD });
-  return rect(x, y, w, h, { fill: '#f1dcb4', stroke: POSTMARK, 'stroke-width': 1.5 }) + teeth
-    + rect(x + 13, y + 15, w - 26, h - 30, { fill: '#f6e6c6', stroke: POSTMARK, 'stroke-width': 2.2 })
-    + butteMark(x + w / 2 + 4, 1002, 0.9, POSTMARK, '#f6e6c6')
-    + line(x + 20, 1022, x + w - 20, 1022, { stroke: POSTMARK, 'stroke-width': 1.5 })
+  const across = 16, down = 13, a = 3.4;
+  const wave = (count: number, dx: number, dy: number) => {
+    let d = '';
+    for (let i = 0; i < count; i++) {
+      d += dx !== 0 ? `q${n(dx / 4)} ${-a * Math.sign(dx)} ${n(dx / 2)} 0q${n(dx / 4)} ${a * Math.sign(dx)} ${n(dx / 2)} 0`
+        : `q${a * Math.sign(dy)} ${n(dy / 4)} 0 ${n(dy / 2)}q${-a * Math.sign(dy)} ${n(dy / 4)} 0 ${n(dy / 2)}`;
+    }
+    return d;
+  };
+  const edge = `M${x} ${y}` + wave(across, w / across, 0) + wave(down, 0, h / down) + wave(across, -w / across, 0) + wave(down, 0, -h / down) + 'Z';
+  return path(edge, { fill: '#f8e8ca', stroke: POSTMARK, 'stroke-width': 2.6, 'stroke-linejoin': 'round' })
+    + rect(x + 14, y + 15, w - 29, h - 30, { fill: 'none', stroke: POSTMARK, 'stroke-width': 2.2 })
+    + butteMark(x + w / 2 - 1, 1017, 0.9, POSTMARK, '#f8e8ca')
+    + line(x + 14, 1017, x + w - 15, 1017, { stroke: POSTMARK, 'stroke-width': 1.5 })
     + fit('DUSTLINE', 1238, 1051, 20, 107, { fill: BROWN })
     + star(1224, 1041, 6.5, BROWN) + star(1358, 1041, 6.5, BROWN);
 }

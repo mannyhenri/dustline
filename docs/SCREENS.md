@@ -34,5 +34,9 @@ whole SVG document on the 2000 x 1131 canvas. `riding.ts` and `vista.ts` are the
 
 - `node packages/headless/src/cli.ts compare <id>` writes `out/screens/<id>.png` (2000 x 1131) and
   `out/compare/<id>.png` (design above, render below). Look at both.
+- `node packages/headless/src/cli.ts score <id>` prints the likeness scores and a 16 x 9 map of where the
+  render differs most from the design (0 same, 9 very different; each cell is 125 x 126 canvas pixels).
+- `node packages/headless/src/cli.ts zoom <id> <x> <y> <w> <h>` writes `out/compare/<id>-zoom.png`: that
+  canvas region of the design (left) beside the same region of the render (right), enlarged.
 - `node --test --test-name-pattern="^<id>:" packages/app/test/screens.test.ts` runs the screen's tests.
 - `npx tsc -p tsconfig.json` checks types.
