@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/headless",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command-line tools with no window: render screens to files, compare with the designs.",
+  "exports": "./src/index.ts"
+}

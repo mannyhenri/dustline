@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic living simulation: residents, economy, transport, wildlife, weather, trouble, tracks. No graphics.",
+  "exports": "./src/index.ts"
+}

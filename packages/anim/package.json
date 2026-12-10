@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/anim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Procedural animation: skeletons, solvers, gaits. No stored animations.",
+  "exports": "./src/index.ts"
+}

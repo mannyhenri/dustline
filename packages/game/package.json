@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/game",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Player rules: riding, gunplay, talking, trading, camp, law.",
+  "exports": "./src/index.ts"
+}

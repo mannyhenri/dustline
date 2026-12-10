@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The browser app: interface screens and the page that hosts them.",
+  "exports": "./src/index.ts"
+}

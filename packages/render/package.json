@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/render",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Everything on screen, drawn by code: style constants, lettering, vector primitives, paper interface parts.",
+  "exports": "./src/index.ts"
+}

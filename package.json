@@ -1,0 +1,22 @@
+{
+  "name": "dustline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "node --test \"packages/*/test/*.test.ts\" \"test/*.test.ts\"",
+    "test:visual": "node --test \"packages/headless/visual/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "render": "node packages/headless/src/cli.ts render",
+    "shots": "node packages/headless/src/cli.ts shots",
+    "compare": "node packages/headless/src/cli.ts compare",
+    "build": "node packages/app/build.mjs",
+    "dev": "node packages/app/build.mjs --serve"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

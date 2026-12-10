@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/world",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic world generator: terrain, water, climate, plants, settlements, trails. No graphics, no Math.random, no clock.",
+  "exports": "./src/index.ts"
+}

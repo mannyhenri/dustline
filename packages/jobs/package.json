@@ -1,0 +1,8 @@
+{
+  "name": "@dustline/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic job generation and completion proofs. No graphics.",
+  "exports": "./src/index.ts"
+}
