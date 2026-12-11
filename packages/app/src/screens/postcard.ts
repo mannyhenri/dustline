@@ -56,7 +56,8 @@ function picture(): string {
   const p = EVENING;
   const s = VIEW.h / 1131;
   const view = clip('postcard-view', rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, { rx: 9 }));
-  const put = (...parts: string[]) => place(VIEW.x - 62, VIEW.y, s, ...parts);
+  // the whole view is fitted to the card's width; the rider keeps true proportions
+  const put = (...parts: string[]) => g({ transform: `translate(${VIEW.x} ${VIEW.y}) scale(${VIEW.w / 2000} ${s})` }, ...parts);
   // the clouds are the card's own: a small bank on the left and a tall one piled up on the right
   // cloud tones as the postcard design shows them
   const cp = { ...p, cloudLit: '#fde1be', cloudShade: '#816e88' };
@@ -65,7 +66,8 @@ function picture(): string {
   return `<defs>${view.def}</defs>`
     + g({ 'clip-path': view.ref },
       put(vistaSky(p, [68, 196, 306, 382, 470, 700], false)), clouds,
-      put(vistaLand(p, { waypoint: false }), bigMesa(p), vistaHillside(p), vistaForeground(p), riderBack(752, 1030, 0.94)))
+      put(vistaLand(p, { waypoint: false }), bigMesa(p), vistaHillside(p), vistaForeground(p)),
+      place(VIEW.x - 31, VIEW.y, s, riderBack(752, 1030, 0.94)))
     + rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, { rx: 9, fill: 'none', stroke: BROWN, 'stroke-width': 2 });
 }
 

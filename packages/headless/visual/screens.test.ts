@@ -18,6 +18,10 @@ const outDir = join(root, 'out', 'screens');
 const FLOOR = 0.86;
 /** Every screen must be at least this alike to its design on the fine grid. */
 const DETAIL_FLOOR = 0.9;
+/** Screens whose illustration has had a further pass must hold the higher fine-grid score it reached. */
+const RAISED_DETAIL: Record<string, number> = {
+  'main-menu': 0.912, riding: 0.932, postcard: 0.922, storm: 0.94, 'pause-settings': 0.956,
+};
 
 for (const s of SCREENS) {
   test(`${s.id}: looks like ${s.design}`, { skip: chromePath() ? false : 'Google Chrome not found' }, () => {
@@ -32,6 +36,7 @@ for (const s of SCREENS) {
     const detail = likeness(drawn, design, 128, 72);
     console.log(`${s.id}: likeness ${score.toFixed(3)}, detail ${detail.toFixed(3)}`);
     assert.ok(score >= FLOOR, `${s.id} scores ${score.toFixed(3)} against its design, below ${FLOOR}`);
-    assert.ok(detail >= DETAIL_FLOOR, `${s.id} scores ${detail.toFixed(3)} in detail against its design, below ${DETAIL_FLOOR}`);
+    const floor = RAISED_DETAIL[s.id] ?? DETAIL_FLOOR;
+    assert.ok(detail >= floor, `${s.id} scores ${detail.toFixed(3)} in detail against its design, below ${floor}`);
   });
 }

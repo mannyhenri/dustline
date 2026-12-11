@@ -17,7 +17,8 @@ const T = {
   stone: '#e3a878', stoneLit: '#f3c594', stoneShade: '#7a5650', stoneMid: '#b98064',
   sage: '#8d7f5a', sageLit: '#af9e70', sageDark: '#64543e',
   pine: '#40372a', pineLit: '#665b34', leaf: '#4f5038', leafLit: '#76703f',
-  blade: '#fcb645', bladeLit: '#fdcf66', bladeMid: '#dfa036', bladeDark: '#a8782a', bladeDeep: '#7c5a26',
+  blade: '#fcb645', bladeLit: '#fec75c', bladeMid: '#d3943a', bladeDark: '#94672e', bladeDeep: '#6e4d2b',
+  tree: '#756c4c', treeLit: '#948659', treeDark: '#544d3e',
   timber: '#54404a',
 };
 
@@ -26,7 +27,9 @@ export function vistaSky(p: SkyPalette = EVENING, edges?: number[], clouds = tru
   let out = '';
   const e = edges ?? [86, 206, 312, 382, 470, 700];
   let top = 0;
-  p.sky.forEach((fill, i) => {
+  // the evening bands as the riding design paints them: brick, red-orange, orange, gold, pale straw at the horizon
+  const bands = p === EVENING ? ['#d5633d', '#f0753b', '#fd9c44', '#fdc868', '#fdda96', '#fdda96'] : p.sky;
+  bands.forEach((fill, i) => {
     const bottom = e[i] ?? 1131;
     out += rect(0, top, 2000, bottom - top + 1, { fill });
     top = bottom;
@@ -111,6 +114,33 @@ export function bushes(spots: number[], p: SkyPalette, seed = 1): string {
   let out = '';
   for (let i = 0; i < spots.length; i += 3) out += bush(spots[i]!, spots[i + 1]!, spots[i + 2]!, p, seed + i);
   return out;
+}
+
+/** A round-crowned cottonwood by the water: lumpy dusty-olive crown, lit on the upper right, on a short trunk. `x,y` is the foot. */
+function tree(x: number, y: number, r: number, seed = 1): string {
+  const q = rng(seed * 37 + 11);
+  // lumps heaped three, two, one; each lump dark, with a paler cap toward the sun
+  let dark = '', mid = '', lit = '';
+  const blob = (cx: number, cy: number, rr: number) => `M${n(cx - rr)} ${n(cy)}a${n(rr)} ${n(rr * 0.92)} 0 1 0 ${n(rr * 2)} 0a${n(rr)} ${n(rr * 0.92)} 0 1 0 ${n(-rr * 2)} 0Z`;
+  const rows = r > 9 ? [3, 2, 1] : [2, 1];
+  rows.forEach((count, j) => {
+    for (let i = 0; i < count; i++) {
+      const cx = x + (i - (count - 1) / 2) * r * 0.78 + (q() - 0.5) * r * 0.3, cy = y - r * (0.5 + j * 0.56) - q() * r * 0.14, rr = r * (0.5 + q() * 0.14);
+      dark += blob(cx, cy, rr);
+      mid += blob(cx + rr * 0.16, cy - rr * 0.2, rr * 0.74);
+      if (q() < 0.6) lit += blob(cx + rr * 0.34, cy - rr * 0.42, rr * 0.36);
+    }
+  });
+  return ellipse(x + r * 0.3, y, r * 1.3, r * 0.2, { fill: '#6a5038', opacity: 0.5 }) + rect(x - r * 0.08, y - r * 0.3, r * 0.16, r * 0.3, { fill: '#4a4034' })
+    + path(dark, { fill: T.treeDark }) + path(mid, { fill: T.tree }) + path(lit, { fill: T.treeLit });
+}
+
+/** Cottonwoods at hand-picked spots: x, foot y, radius triples, the far ones first. */
+function trees(spots: number[], seed = 1): string {
+  const items: [number, number, number, number][] = [];
+  for (let i = 0; i < spots.length; i += 3) items.push([spots[i]!, spots[i + 1]!, spots[i + 2]!, i]);
+  items.sort((a, b) => a[1] - b[1]);
+  return items.map(([x, y, r, i]) => tree(x, y, r, seed * 5 + i)).join('');
 }
 
 const f = (pts: number[], fill: string, a: Record<string, string | number> = {}) => poly(pts, { fill, ...a });
@@ -352,28 +382,38 @@ export function vistaLand(p: SkyPalette = EVENING, o: VistaOptions = {}): string
   out += town() + bridge();
   if (o.waypoint !== false) out += attention(1158, 506, 15);
   // far tree lines beyond the river
-  out += bushes([1690, 598, 13, 1716, 598, 15, 1745, 597, 14, 1772, 598, 12, 1796, 599, 8, 1915, 597, 11, 1940, 596, 13, 1966, 596, 12, 1990, 596, 13,
-    1590, 601, 5, 1606, 601, 6, 1622, 601, 5, 1640, 601, 6, 1656, 601, 5], p, 9);
-  // the river: a narrow channel coming in from the left, the bend, then the wide pool running back
-  const river = [1490, 601, 1560, 605, 1640, 611, 1700, 621, 1760, 633, 1830, 647, 1900, 663, 1946, 680, 1900, 690, 1850, 697, 1800, 703, 1700, 716, 1600, 729, 1540, 742, 1500, 745, 1400, 738, 1300, 721, 1248, 702,
-    1300, 698, 1400, 698, 1500, 696, 1600, 694, 1700, 692, 1780, 689, 1796, 680, 1780, 664, 1740, 650, 1680, 638, 1600, 626, 1540, 616, 1490, 608];
-  out += f([1500, 690, 1600, 686, 1700, 682, 1780, 680, 1800, 684, 1780, 694, 1700, 698, 1600, 700, 1500, 702], '#e9a26a');
-  out += path(dSmooth(river, true), { fill: '#8fa0b8', stroke: '#f1dcb8', 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
-  out += f([1560, 698, 1700, 695, 1770, 693, 1700, 702, 1600, 704], T.waterDark, { opacity: 0.7 }) + f([1290, 704, 1400, 702, 1480, 700, 1400, 708, 1310, 710], T.waterDark, { opacity: 0.7 })
-    + f([1850, 668, 1900, 672, 1936, 681, 1890, 684], T.waterDark, { opacity: 0.7 });
+  out += trees([1690, 598, 12, 1716, 598, 14, 1745, 597, 13, 1772, 598, 11, 1796, 599, 8, 1915, 597, 10, 1940, 596, 12, 1966, 596, 11, 1990, 596, 12,
+    1590, 601, 5, 1606, 601, 6, 1622, 601, 5, 1640, 601, 6, 1656, 601, 5], 9);
+  // the river: one S-curve. A thin channel comes down from the bridge, swings round at the right edge and runs back left as a broad reach
+  const xr = X + 10, yr = 659 + (xr - 1940) * 0.16;
+  const farBank = [1492, 600, 1575, 604, 1625, 611, 1700, 621, 1750, 629, 1800, 635, 1875, 645, 1940, 659, xr, yr];
+  const nearBank = [xr, yr + 16, 1940, 683, 1870, 692, 1800, 707, 1725, 717, 1650, 727, 1575, 737, 1500, 745, 1420, 749, 1352, 750, 1300, 739, 1256, 727, 1246, 715];
+  const spit = [1310, 705, 1404, 698, 1500, 694, 1550, 691, 1625, 687, 1700, 682, 1762, 676, 1792, 667, 1780, 655, 1750, 642, 1700, 630, 1625, 616, 1560, 608];
+  // the sandy shore of the spit and of the far bank, then the water with a pale line where it meets the sand
+  out += path(dSmooth([1246, 713, 1310, 703, 1404, 696, 1500, 692, 1625, 685, 1700, 680, 1762, 674, 1790, 666]), { fill: 'none', stroke: '#e3905c', 'stroke-width': 9, 'stroke-linecap': 'round' });
+  out += path(dSmooth(farBank.slice(4).map((v, i) => (i % 2 ? v - 3 : v))), { fill: 'none', stroke: '#ea9a66', 'stroke-width': 7, 'stroke-linecap': 'round' });
+  out += path(dSmooth([...farBank, ...nearBank, ...spit], true), { fill: '#8fa1bb' });
+  out += path(dSmooth([1246, 714, ...spit.slice(0, 16)]), { fill: 'none', stroke: '#f1dfc0', 'stroke-width': 2.4, 'stroke-linecap': 'round' })
+    + path(dSmooth(farBank.slice(4)), { fill: 'none', stroke: '#e6d8c0', 'stroke-width': 2, 'stroke-linecap': 'round' });
+  // the banks mirrored darker in the water
+  out += f([1300, 709, 1404, 702, 1500, 698, 1625, 691, 1700, 686, 1770, 679, 1700, 692, 1600, 699, 1500, 704, 1400, 708, 1310, 713], '#7c8da8', { opacity: 0.8 })
+    + f([1560, 734, 1650, 723, 1725, 713, 1800, 703, 1870, 689, 1800, 698, 1725, 706, 1650, 715, 1570, 727], '#7c8da8', { opacity: 0.7 })
+    + f([1800, 640, 1875, 650, 1940, 663, 1990, 672, 1930, 668, 1870, 657], '#7c8da8', { opacity: 0.7 });
   const glint = (x: number, y: number, w: number) => `M${n(x)} ${n(y)}Q${n(x + w * 0.5)} ${n(y - w * 0.09 - 1)} ${n(x + w)} ${n(y)}Q${n(x + w * 0.5)} ${n(y + w * 0.09 + 1)} ${n(x)} ${n(y)}Z`;
   let gl = '';
-  const spots = [1320, 714, 40, 1372, 722, 30, 1420, 716, 50, 1440, 730, 36, 1490, 724, 60, 1510, 736, 30, 1560, 714, 44, 1580, 726, 50, 1620, 708, 60, 1650, 718, 36, 1690, 704, 50, 1730, 700, 40,
-    1760, 664, 40, 1790, 672, 50, 1800, 660, 30, 1826, 684, 44, 1840, 670, 40, 1860, 692, 30, 1780, 696, 30, 1700, 630, 30, 1740, 642, 34, 1640, 620, 26, 1580, 612, 22, 1530, 609, 18, 1880, 676, 26];
+  const spots = [1290, 721, 34, 1330, 726, 44, 1352, 736, 36, 1390, 720, 40, 1400, 732, 56, 1440, 741, 40, 1452, 722, 50, 1470, 732, 44, 1500, 716, 40, 1516, 728, 50, 1540, 736, 30,
+    1560, 712, 60, 1580, 722, 54, 1610, 704, 50, 1626, 714, 64, 1650, 722, 30, 1664, 700, 56, 1690, 708, 60, 1716, 696, 50, 1730, 704, 40, 1760, 690, 60, 1770, 700, 36,
+    1800, 682, 60, 1810, 692, 50, 1826, 672, 50, 1850, 684, 56, 1860, 668, 44, 1880, 676, 50, 1900, 664, 40, 1920, 672, 50, 1950, 668, 40, 1800, 660, 30, 1780, 646, 26,
+    1740, 636, 24, 1690, 626, 20, 1640, 617, 18, 1580, 608, 16, 1530, 604, 14, 1836, 646, 22, 1880, 654, 24];
   for (let i = 0; i < spots.length; i += 3) gl += glint(spots[i]!, spots[i + 1]!, spots[i + 2]!);
-  out += path(gl, { fill: '#f1dfb9' });
+  out += path(gl, { fill: '#f6e6c2' });
   // trees along the banks, one by one
-  out += bushes([1800, 622, 5, 1830, 628, 6, 1862, 633, 6, 1895, 638, 7, 1930, 642, 6, 1965, 646, 8, 1992, 648, 7, 1690, 634, 8, 1672, 634, 6], p, 21);
-  out += bushes([1518, 688, 10, 1585, 686, 14, 1614, 682, 12, 1642, 681, 16, 1668, 678, 12, 1709, 670, 15, 1736, 668, 14, 1761, 668, 16], p, 5);
-  out += bushes([1340, 704, 7, 1362, 704, 8, 1403, 705, 17, 1440, 704, 8, 1465, 703, 7, 1490, 702, 9, 1886, 694, 14, 1912, 692, 15, 1950, 686, 17, 1980, 684, 15], p, 7);
-  out += bushes([1050, 714, 11, 1075, 716, 13, 1113, 725, 22, 1140, 728, 14, 1175, 735, 24, 1205, 738, 13, 1230, 748, 19, 1262, 750, 12, 1280, 752, 10], p, 3);
-  out += bushes([1490, 745, 10, 1585, 740, 13, 1617, 736, 11, 1673, 732, 17, 1365, 765, 18, 1420, 758, 22, 1456, 760, 14, 1488, 762, 13], p, 13);
-  out += bushes([1540, 772, 6, 1520, 772, 5, 1624, 776, 20, 1673, 781, 18, 1760, 792, 7, 1823, 800, 20, 1870, 802, 8, 1900, 802, 15, 1970, 806, 8], p, 15);
+  out += trees([1800, 624, 5, 1830, 630, 6, 1862, 635, 6, 1895, 641, 7, 1930, 648, 6, 1965, 654, 8, 1992, 658, 7, 1690, 618, 7, 1672, 615, 6], 21);
+  out += trees([1518, 688, 6, 1545, 687, 7, 1575, 685, 7, 1614, 682, 9, 1640, 672, 12, 1668, 676, 11, 1702, 670, 14, 1728, 664, 13, 1758, 664, 15], 5);
+  out += trees([1340, 701, 6, 1362, 700, 7, 1403, 697, 9, 1440, 695, 7, 1465, 694, 6, 1490, 692, 7, 1886, 694, 14, 1912, 692, 15, 1950, 686, 17, 1984, 684, 15], 7);
+  out += trees([1050, 714, 11, 1075, 716, 13, 1113, 725, 22, 1140, 728, 14, 1175, 735, 24, 1205, 738, 13, 1230, 748, 19, 1262, 750, 12, 1280, 752, 10], 3);
+  out += trees([1490, 748, 10, 1585, 742, 13, 1617, 738, 11, 1673, 733, 16, 1365, 765, 18, 1420, 760, 21, 1456, 762, 14, 1488, 764, 13], 13);
+  out += trees([1540, 772, 6, 1520, 772, 5, 1624, 778, 19, 1673, 783, 17, 1760, 792, 7, 1823, 802, 19, 1870, 802, 8, 1900, 804, 15, 1970, 806, 8], 15);
   return out;
 }
 
@@ -414,43 +454,69 @@ export function sward(quad: number[], count: number, hFar: number, hNear: number
   return items.map((it) => it[1]).join('');
 }
 
-/** Sagebrush: a soft grey-olive mass of feathery plumes, dark inside, a few bare twigs. `x,y` is the middle of its foot, `s` its width. */
+/** Sagebrush: upright feathery plumes with soft scalloped edges, pale grey-olive outside and dark within. `x,y` is the middle of its foot, `s` its width. */
 export function sagebrush(x: number, y: number, s: number, seed: number): string {
   const r = rng(seed * 53 + 9);
-  // one plume: a tapering spray with short leaf teeth down both sides
+  // one plume: a tapering spray whose sides swell out in rounded leaf clusters
   const plume = (bx: number, by: number, ang: number, len: number, wid: number) => {
-    const ux = Math.sin(ang), uy = -Math.cos(ang), vx = -uy, vy = ux;
-    const k = 5, L: string[] = [], R: string[] = [];
+    const ux = Math.sin(ang), uy = -Math.cos(ang), vx = -uy, vy = ux, k = 5;
+    const at = (t: number, w: number) => `${n(bx + ux * len * t + vx * w)} ${n(by + uy * len * t + vy * w)}`;
+    let d = `M${at(0, -wid * 0.3)}`;
     for (let i = 0; i < k; i++) {
-      const t0 = 0.12 + (0.8 * i) / k, t1 = t0 + 0.8 / k;
-      for (const [side, arr] of [[-1, L], [1, R]] as [number, string[]][]) {
-        const w = wid * (1.05 - t0 * 0.75) * (0.75 + r() * 0.5);
-        const tipT = t1 + 0.05 + r() * 0.05, notchT = t1 - 0.02;
-        arr.push(`${n(bx + ux * len * tipT + vx * w * side)} ${n(by + uy * len * tipT + vy * w * side)}`, `${n(bx + ux * len * notchT + vx * w * side * 0.45)} ${n(by + uy * len * notchT + vy * w * side * 0.45)}`);
-      }
+      const t0 = i / k, t1 = (i + 1) / k, w = wid * (1.15 - t0 * 0.8) * (0.8 + r() * 0.4);
+      d += `Q${at(t0 + 0.05, -w * 1.5)} ${at(t1 - 0.03, -w * 1.05)}L${at(t1 - 0.06, -w * 0.5)}`;
     }
-    return `M${n(bx - vx * wid * 0.5)} ${n(by - vy * wid * 0.5)}L${L.join('L')}L${n(bx + ux * len * 1.12)} ${n(by + uy * len * 1.12)}L${R.reverse().join('L')}L${n(bx + vx * wid * 0.5)} ${n(by + vy * wid * 0.5)}Z`;
+    d += `Q${at(1.02, -wid * 0.3)} ${at(1.08, 0)}Q${at(1.02, wid * 0.3)} ${at(1 - 0.06, wid * 0.2)}`;
+    for (let i = k - 1; i >= 0; i--) {
+      const t0 = i / k, t1 = (i + 1) / k, w = wid * (1.15 - t0 * 0.8) * (0.8 + r() * 0.4);
+      d += `L${at(t1 - 0.03, w * 1.05)}Q${at(t0 + 0.05, w * 1.5)} ${at(t0 + 0.02, w * 0.4)}`;
+    }
+    return d + 'Z';
   };
-  const fan = (count: number, spread: number, lenK: number, widK: number, dx: number, dy: number, tilt: number) => {
+  // plumes set around a rounded crown, each pointing outward: `rad` is how far out they start, `len` how long they are
+  const ring = (count: number, rad: number, len: number, wid: number, dx: number, dy: number, arc = 1.35) => {
     let d = '';
     for (let i = 0; i < count; i++) {
-      const u = (i + 0.5) / count - 0.5;
-      d += plume(x + u * s * 0.62 + dx * s, y + dy * s, u * spread + tilt + (r() - 0.5) * 0.25, s * lenK * (0.62 + 0.5 * Math.cos(u * Math.PI)) * (0.8 + r() * 0.4), s * widK);
+      const a = ((i + 0.5) / count - 0.5) * 2 * arc + (r() - 0.5) * 0.16, k = 0.8 + r() * 0.4;
+      d += plume(x + dx * s + Math.sin(a) * s * rad * 1.35, y + (dy - 0.1) * s - Math.cos(a) * s * rad, a * 0.8 + 0.08, s * len * k, s * wid);
     }
     return d;
   };
-  const o = Math.max(1.5, s / 80);
   let twigs = '';
   for (let i = 0; i < 4; i++) {
-    const tx = x - s * (0.36 - i * 0.06), a = -0.4 + i * 0.13 + (r() - 0.5) * 0.1, len = s * (0.4 + r() * 0.15);
-    twigs += `M${n(tx)} ${n(y - s * 0.2)}Q${n(tx + Math.sin(a) * len * 0.4)} ${n(y - s * 0.2 - len * 0.5)} ${n(tx + Math.sin(a) * len)} ${n(y - s * 0.2 - Math.cos(a) * len)}`;
+    const tx = x - s * (0.22 - i * 0.13), a = -0.3 + i * 0.16 + (r() - 0.5) * 0.2, len = s * (0.5 + r() * 0.1);
+    twigs += `M${n(tx)} ${n(y - s * 0.3)}L${n(tx + Math.sin(a) * len)} ${n(y - s * 0.1 - Math.cos(a) * len)}`;
   }
-  const back = fan(8, 1.7, 0.56, 0.15, 0, -0.08, 0) + `M${n(x - s * 0.4)} ${n(y)}C${n(x - s * 0.44)} ${n(y - s * 0.5)} ${n(x + s * 0.46)} ${n(y - s * 0.5)} ${n(x + s * 0.42)} ${n(y)}Z`;
-  return path(twigs, { fill: 'none', stroke: INK, 'stroke-width': n(Math.max(1.2, s / 110)), 'stroke-linecap': 'round' })
-    + path(back, { fill: '#b3a171', stroke: INK, 'stroke-width': n(o * 2), 'stroke-linejoin': 'round' }) + path(back, { fill: '#b3a171' })
-    + path(`M${n(x - s * 0.42)} ${n(y)}C${n(x - s * 0.46)} ${n(y - s * 0.42)} ${n(x + s * 0.46)} ${n(y - s * 0.42)} ${n(x + s * 0.44)} ${n(y)}Z`, { fill: '#62513b' })
-    + path(fan(6, 1.8, 0.4, 0.11, -0.03, -0.03, -0.12), { fill: '#62513b' })
-    + path(fan(5, 1.6, 0.3, 0.09, 0.07, -0.05, 0.22), { fill: '#a39468' });
+  const pale = '#b5a372', dark = '#5e513d';
+  const dome = (w: number, h: number, dx = 0) => `M${n(x + s * (dx - w))} ${n(y)}C${n(x + s * (dx - w * 1.1))} ${n(y - s * h)} ${n(x + s * (dx + w * 1.1))} ${n(y - s * h)} ${n(x + s * (dx + w))} ${n(y)}Z`;
+  return path(twigs, { fill: 'none', stroke: '#4a3d2e', 'stroke-width': n(Math.max(1, s / 160)), 'stroke-linecap': 'round' })
+    + path(ring(11, 0.3, 0.26, 0.05, -0.03, 0.02) + dome(0.5, 0.56, -0.02), { fill: dark })
+    + path(ring(12, 0.3, 0.26, 0.045, 0.02, -0.02) + dome(0.46, 0.56, 0.02), { fill: pale })
+    + path(ring(10, 0.22, 0.15, 0.05, -0.05, 0.02) + ring(8, 0.12, 0.14, 0.05, 0.06, 0.03) + ring(7, 0.31, 0.12, 0.035, 0.05, 0) + dome(0.44, 0.24, -0.03), { fill: dark })
+    + path(ring(7, 0.15, 0.1, 0.03, 0.03, 0) + ring(4, 0.03, 0.08, 0.028, -0.1, 0.02, 1), { fill: pale });
+}
+
+/** Long wind-bent blades: tufts over a four-cornered patch, each blade rising then curling over toward the lee. */
+function blades(quad: number[], count: number, hFar: number, hNear: number, fills: string[], seed: number, lean = 0.7): string {
+  const r = rng(seed * 1873 + 7);
+  const [ax, ay, bx, by, cx, cy, dx, dy] = quad as [number, number, number, number, number, number, number, number];
+  const items: [number, string][] = [];
+  for (let i = 0; i < count; i++) {
+    const u = r(), v = r();
+    const tx = ax + (bx - ax) * u, ty = ay + (by - ay) * u, ux = dx + (cx - dx) * u, uy = dy + (cy - dy) * u;
+    const x = tx + (ux - tx) * v, y = ty + (uy - ty) * v, h = (hFar + (hNear - hFar) * v) * (0.75 + r() * 0.5);
+    const fill = fills[Math.floor(r() * fills.length)]!;
+    let d = '';
+    const k = 3 + Math.floor(r() * 3);
+    for (let b = 0; b < k; b++) {
+      const x0 = x + (b - k / 2) * h * 0.12, len = h * (0.6 + r() * 0.5), ln = lean * (0.15 + r() * 1.25) + (b - k / 2) * 0.08, w = h * 0.036;
+      const tipX = x0 + len * ln, tipY = y - len * (1 - 0.22 * Math.min(1.4, Math.abs(ln)));
+      d += `M${n(x0)} ${n(y)}C${n(x0 - w * 2.4)} ${n(y - len * 0.4)} ${n(x0 + len * ln * 0.35 - w)} ${n(y - len * 0.92)} ${n(tipX)} ${n(tipY)}C${n(x0 + len * ln * 0.5)} ${n(y - len * 0.78)} ${n(x0 + w * 2.8)} ${n(y - len * 0.4)} ${n(x0)} ${n(y)}Z`;
+    }
+    items.push([y, path(d, { fill })]);
+  }
+  items.sort((a, b) => a[0] - b[0]);
+  return items.map((it) => it[1]).join('');
 }
 
 /** The left hillside under the mesa, with pines and boulders. Riding-screen coordinates. */
@@ -479,11 +545,10 @@ export function vistaHillside(p: SkyPalette = EVENING): string {
 /** The trail, the tall grass, sagebrush and rocks nearest the camera. Riding-screen coordinates. */
 export function vistaForeground(p: SkyPalette = EVENING): string {
   void p;
-  const far = [T.bladeMid, T.blade, T.bladeLit, T.bladeDark], near = [T.blade, T.bladeLit, T.bladeMid, T.blade, T.bladeDark];
+  const G = T.blade, L = T.bladeLit, M = T.bladeMid, D = T.bladeDark, DD = T.bladeDeep;
   let out = '';
   // right-hand field
-  out += path(dSmooth([1036, 734, 1200, 748, 1500, 770, 2010, 814, 2010, 1140, 1300, 1140, 1110, 900, 1050, 790]) + 'Z', { fill: T.plain });
-  out += f([1060, 800, 1400, 800, 1800, 838, 2010, 860, 2010, 900, 1600, 880, 1250, 860, 1080, 840], T.bladeMid, { opacity: 0.8 });
+  out += path(dSmooth([1036, 734, 1200, 748, 1500, 770, 2010, 814, 2010, 1140, 1300, 1140, 1110, 900, 1050, 790]) + 'Z', { fill: G });
   // trail: worn ground winding up to the town, wheel ruts, the horse's shadow, stones
   out += path(dSmooth([200, 1140, 340, 1000, 420, 940, 480, 900, 560, 850, 660, 810, 800, 790, 900, 780, 960, 768, 1000, 750, 1034, 736, 1052, 738, 1030, 764, 1024, 790, 1050, 820, 1099, 870, 1150, 910, 1228, 979,
     1290, 1050, 1300, 1107, 1330, 1140]) + 'Z', { fill: T.trail });
@@ -496,35 +561,41 @@ export function vistaForeground(p: SkyPalette = EVENING): string {
     + 'M560 1050L590 1048M860 1090L884 1090M900 990L916 988M990 846L1002 848M700 1100L730 1100', { fill: 'none', stroke: '#a85c3c', 'stroke-width': 3, 'stroke-linecap': 'round' });
   out += pebble(1129, 1004, 40) + pebble(1179, 1052, 78) + pebble(1030, 1082, 70) + pebble(1098, 1078, 30) + pebble(1045, 862, 26) + pebble(1090, 948, 22)
     + pebble(700, 990, 36) + pebble(498, 1012, 40) + pebble(770, 912, 20) + pebble(1010, 806, 16) + pebble(1058, 830, 14) + pebble(1180, 986, 20);
-  // grass on the left slope, in bands from far to near
-  const drift = [T.bladeMid, T.bladeMid, T.blade, T.bladeDark, T.bladeLit], deep = [T.bladeDark, T.bladeMid, T.bladeDark, T.bladeDeep, T.blade];
-  out += sward([330, 636, 980, 700, 900, 786, 120, 700], 260, 7, 17, far, 1);
-  out += f([60, 730, 300, 742, 560, 780, 800, 800, 880, 800, 760, 830, 500, 810, 250, 780, 80, 760], '#e9a23c', { opacity: 0.7 });
-  out += sward([120, 700, 900, 790, 790, 856, -20, 790], 300, 20, 46, drift, 2);
-  out += sagebrush(100, 862, 240, 1);
-  out += f([200, 840, 420, 820, 640, 850, 760, 880, 600, 930, 420, 900, 260, 900], '#b67d35', { opacity: 0.75 });
-  out += sward([-20, 800, 780, 866, 560, 944, -20, 900], 260, 46, 84, drift, 3);
-  out += sward([540, 950, 800, 850, 812, 862, 552, 962], 44, 26, 50, deep, 12);
-  out += sward([-20, 900, 560, 950, 420, 1010, -20, 1010], 140, 80, 126, near, 4);
+  // grass on the left slope: flat gold, with the shadowed undersides of the tufts showing in bands from far to near
+  out += sward([330, 636, 980, 700, 900, 786, 120, 700], 150, 7, 15, [G, M, G, L, M], 1);
+  out += sward([220, 740, 880, 790, 800, 836, 200, 800], 90, 22, 40, [M, D, M, DD], 2);
+  out += sward([210, 760, 880, 800, 800, 850, 190, 820], 130, 22, 44, [G, G, G, M], 22);
+  out += blades([150, 656, 700, 716, 640, 790, 120, 740], 46, 30, 56, [M, D, M], 35, 0.8);
+  out += sagebrush(84, 850, 290, 1);
+  // the deep shade under the tall grass, left of the trail
+  out += f([170, 850, 230, 800, 330, 808, 430, 800, 500, 820, 520, 850, 500, 900, 520, 940, 480, 966, 400, 950, 320, 900, 240, 880], D, { opacity: 0.92 });
+  out += blades([200, 812, 520, 824, 520, 850, 190, 850], 60, 40, 60, [D, D, DD], 31, 0.5);
+  out += f([380, 900, 440, 880, 500, 900, 520, 940, 480, 966, 410, 950], DD, { opacity: 0.8 });
+  out += sward([540, 950, 800, 850, 812, 862, 552, 962], 44, 26, 50, [D, M, D, DD, G], 12);
+  out += blades([240, 830, 560, 850, 470, 970, 330, 940], 46, 50, 80, [G, G, D, G, DD], 32, 0.5);
+  out += blades([-20, 800, 240, 840, 330, 960, -20, 960], 70, 80, 130, [D, DD, M], 33, 0.6);
+  out += blades([-20, 830, 250, 860, 350, 1010, -20, 1010], 110, 90, 150, [G, G, D, G, G, D, M], 34, 0.5);
   // grass on the right field
-  out += sward([1060, 752, 2010, 824, 2010, 880, 1070, 820], 260, 7, 18, far, 5);
-  out += sagebrush(1174, 800, 56, 2);
-  out += f([1100, 852, 1500, 840, 2010, 880, 2010, 900, 1500, 870, 1130, 880], '#e49832', { opacity: 0.8 });
-  out += sward([1080, 826, 2010, 880, 2010, 960, 1170, 930], 320, 22, 50, drift, 6);
-  out += sward([1030, 790, 1240, 985, 1262, 985, 1050, 790], 44, 16, 46, deep, 11);
-  out += sward([1230, 940, 2010, 960, 2010, 1050, 1300, 1030], 200, 50, 86, drift, 7);
-  out += sagebrush(1652, 1044, 300, 3);
-  // the big rock beside the trail
-  out += f([1280, 1104, 1330, 1090, 1600, 1100, 1640, 1124, 1290, 1128], T.bladeDeep, { opacity: 0.7 });
-  out += boulder([1298, 1104, 1330, 1060, 1400, 992, 1430, 968, 1510, 952, 1570, 966, 1596, 992, 1602, 1040, 1592, 1124, 1310, 1124],
-    [1404, 992, 1432, 970, 1510, 954, 1566, 968, 1548, 984, 1470, 990, 1430, 1010], [1548, 984, 1568, 968, 1596, 992, 1602, 1040, 1592, 1124, 1552, 1124, 1544, 1040], T.stone, 3);
-  out += f([1330, 1062, 1402, 994, 1430, 1010, 1404, 1060, 1380, 1124, 1316, 1124, 1302, 1104], T.stoneLit, { opacity: 0.7 }) + f([1404, 1060, 1430, 1010, 1444, 1040, 1420, 1124, 1380, 1124], T.stoneMid)
-    + path('M1430 1010L1470 990M1404 1060L1392 1100M1470 1060L1500 1110', { fill: 'none', stroke: INK, 'stroke-width': 2 });
+  out += sward([1060, 752, 2010, 824, 2010, 880, 1070, 820], 150, 7, 16, [G, M, G, L, M], 5);
+  out += sagebrush(1176, 800, 62, 2);
+  out += sward([1100, 836, 2010, 866, 2010, 892, 1120, 872], 130, 22, 38, [M, D, M, M], 6);
+  out += sward([1100, 846, 2010, 876, 2010, 910, 1130, 890], 170, 20, 40, [G, G, G, M], 16);
+  out += sward([1030, 790, 1240, 985, 1262, 985, 1050, 790], 44, 16, 46, [D, M, D, DD, G], 11);
+  out += blades([1200, 900, 2010, 920, 2010, 980, 1260, 972], 90, 50, 80, [M, D, M, DD], 41, 0.55);
+  out += blades([1200, 912, 2010, 932, 2010, 1010, 1270, 1000], 200, 50, 90, [G, G, G, M, G, D], 42, 0.5);
+  out += sagebrush(1664, 1058, 310, 3);
+  // the big rock beside the trail: pale left facet, warm face, shaded right side
+  out += f([1280, 1104, 1330, 1090, 1600, 1100, 1640, 1124, 1290, 1128], DD, { opacity: 0.7 });
+  out += boulder([1297, 1100, 1318, 1066, 1354, 1023, 1426, 970, 1470, 958, 1514, 953, 1552, 966, 1590, 981, 1606, 1010, 1612, 1040, 1606, 1124, 1300, 1124],
+    [1426, 972, 1470, 960, 1514, 955, 1550, 967, 1530, 986, 1470, 992, 1440, 1002], [1530, 986, 1552, 967, 1590, 981, 1606, 1010, 1612, 1040, 1606, 1124, 1560, 1124, 1548, 1040], '#d69c6b', 3);
+  out += f([1318, 1066, 1354, 1023, 1426, 972, 1440, 1002, 1404, 1050, 1372, 1124, 1302, 1124, 1299, 1100], '#f2b578')
+    + path('M1440 1002L1470 992M1404 1050L1392 1100M1440 1002L1404 1050M1480 1050L1500 1100M1340 1060L1360 1046', { fill: 'none', stroke: '#66493c', 'stroke-width': 2, 'stroke-linecap': 'round' });
   // the nearest blades, sweeping across the bottom corners
-  out += f([1640, 1060, 1800, 1010, 2010, 1000, 2010, 1140, 1620, 1140], '#865d2a', { opacity: 0.8 });
-  out += sward([1600, 1050, 2010, 1040, 2010, 1140, 1610, 1140], 80, 100, 170, [T.blade, T.bladeLit, T.bladeDeep, T.blade, T.bladeMid], 8, 0.6);
-  out += sward([1360, 1110, 1620, 1110, 1620, 1140, 1350, 1140], 20, 60, 100, [T.blade, T.bladeLit], 9, 0.45);
-  out += sward([-20, 1010, 330, 1010, 260, 1140, -20, 1140], 40, 100, 150, [T.blade, T.bladeLit, T.bladeDeep], 10, 0.5);
+  out += f([1640, 1090, 1800, 1050, 2010, 1030, 2010, 1140, 1600, 1140], D, { opacity: 0.85 });
+  out += blades([1640, 1070, 2010, 1040, 2010, 1140, 1600, 1140], 40, 80, 130, [DD, D, D], 43, 0.8);
+  out += blades([1650, 1090, 2010, 1060, 2010, 1150, 1600, 1150], 50, 80, 150, [G, G, D, G, G, DD, G], 8, 0.65);
+  out += blades([1300, 1128, 1620, 1124, 1620, 1150, 1290, 1150], 22, 40, 80, [G, G, D, G], 9, 0.6);
+  out += blades([-20, 1010, 330, 1010, 260, 1140, -20, 1140], 40, 100, 150, [G, G, DD, G, D], 10, 0.4);
   return out;
 }
 

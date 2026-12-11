@@ -299,7 +299,7 @@ export function render(): string {
     compass(),
     objectiveCard('REACH RIVERDALE', 'Follow the trail to town.'),
     horsePanel({ stamina: 0.86, gait: 'Canter' }),
-    dim('#0c0504', 0.73),
+    dim('#1a0a0e', 0.8),
     pauseCard(),
     settingsPage(),
     ring(676, 240),

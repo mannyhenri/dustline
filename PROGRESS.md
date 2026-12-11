@@ -56,14 +56,16 @@ One step at a time. A step is ticked only when its tests and all earlier tests p
 
 - Interface base: the 15 designed screens drawn by code in `packages/app/src/screens`, with
   code-drawn lettering and paper parts in `packages/render`. They show fixed sample content until
-  the steps that feed them (31 to 44) are built. Measured on 2026-12-10 after the
-  illustrations were redrawn by hand in two passes: `npm test` 66 of 66 pass; `npm run test:visual`
-  15 of 15 pass, likeness from 0.944 (main-menu) to 0.971 (town-day, newspaper) against a floor
-  of 0.86, and fine detail (128 x 72 grid) from 0.904 (main-menu) to 0.954 (pause-settings)
-  against a floor of 0.90. Panels and wording follow the designs; the illustrations are close
-  hand-drawn vector versions of the painted originals, not pixel copies. Largest remaining gaps:
-  the riding/main-menu landscape (mesa, river, grass), the storm horse and thunderhead, and the
-  map's canyon country. `cli.ts score` and `cli.ts zoom` (see `docs/SCREENS.md`) show where.
+  the steps that feed them (31 to 44) are built. Measured on 2026-12-11 after the
+  illustrations were redrawn by hand in three passes: `npm test` 66 of 66 pass; `npm run test:visual`
+  15 of 15 pass, likeness from 0.955 (train) to 0.974 (pause-settings) against a floor of 0.86,
+  and fine detail (128 x 72 grid) from 0.916 (train) to 0.959 (pause-settings) against a floor of
+  0.90. Five screens hold raised detail floors after the third pass: main-menu 0.921 (floor 0.912),
+  riding 0.942 (0.932), postcard 0.930 (0.922), storm 0.942 (0.94), pause-settings 0.959 (0.956).
+  Panels and wording follow the designs; the illustrations are close hand-drawn vector versions
+  of the painted originals, not pixel copies. Largest remaining gap: the storm screen's rearing
+  horse (hindquarters and tail), still unlike the design after three redraws. `cli.ts score` and
+  `cli.ts zoom` (see `docs/SCREENS.md`) show where screens differ.
 
 ## Next
 
