@@ -146,3 +146,7 @@ npm run test:visual            # score every screen against its design
 - Only measured numbers are reported.
 
 [`CLAUDE.md`](CLAUDE.md) has the full rules.
+
+## License
+
+[MIT](LICENSE).
