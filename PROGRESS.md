@@ -3,7 +3,7 @@
 One step at a time. A step is ticked only when its tests and all earlier tests pass.
 
 - [x] Step 0. Set up the project
-- [ ] Step 1. The clockwork
+- [x] Step 1. The clockwork
 - [ ] Step 2. The shape of the land
 - [ ] Step 3. Water
 - [ ] Step 4. Climate and living zones
@@ -67,6 +67,15 @@ One step at a time. A step is ticked only when its tests and all earlier tests p
   horse (hindquarters and tail), still unlike the design after three redraws. `cli.ts score` and
   `cli.ts zoom` (see `docs/SCREENS.md`) show where screens differ.
 
+## Step 1 results
+
+Measured on 2026-12-14. `npm test`: 92 of 92 pass (26 new). The same seed gave the same world hash
+in 100 separate runs of `npm run world -- 1884 3`, and 20 different seeds gave 20 different hashes.
+10,000 places asked a million times in random order returned the same location values every time.
+`npm run world -- 1884 30` (2,592,000 steps, 31 log entries) took 108 ms and 104 ms in two runs,
+hash `216e4586a63f80a39809cde2a3cf4ff1`; 365 days took 1,200 ms. The world holds only the clock so
+far, so these times say nothing yet about a populated world.
+
 ## Next
 
-Step 1. The clockwork.
+Step 2. The shape of the land.

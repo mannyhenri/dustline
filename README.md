@@ -10,9 +10,10 @@ characters, names and story are its own.
 
 ![Riding toward town at evening](docs/screenshots/riding.png)
 
-> **Status: early.** Step 0 of 48 is done, plus the 15 interface screens, which are drawn by code and
-> show fixed sample content. The world generator, simulation, animation system and game rules
-> described below are the plan, not yet built. `PROGRESS.md` has the current state.
+> **Status: early.** Steps 0 and 1 of 48 are done: the project base and the deterministic core (time,
+> calendar, scheduler, event log, world hash, seeded random numbers), plus the 15 interface screens,
+> which are drawn by code and show fixed sample content. The land, simulation, animation system and
+> game rules described below are the plan, not yet built. `PROGRESS.md` has the current state.
 
 ## The idea
 
@@ -54,7 +55,8 @@ The full list is in [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## What success looks like
 
-These are the targets the finished game is held to. None has been measured yet.
+These are the targets the finished game is held to. Only the first half of the first one has been
+measured so far, on a world that holds nothing but its clock.
 
 - The same seed always replays to an identical world hash, and any piece of the world generated
   alone matches the same piece generated as part of the whole.
@@ -112,6 +114,7 @@ npm run dev          # serve the app locally
 npm test             # every test
 npm run typecheck    # type check
 npm run build        # write packages/app/dist
+npm run world -- 1884 30   # run a world from a seed for 30 days, print its hash
 ```
 
 Tools for the interface screens:

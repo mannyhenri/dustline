@@ -14,6 +14,13 @@ These choices are fixed. Every later step depends on them.
 - **Method.** Procedural generation, simulation, rules and numerical methods only. No AI or
   machine learning.
 
+## Time
+
+- One step (tick) of the simulation is one second of world time. Time is a whole number of ticks.
+- Tick 0 is 6:00 AM on Tuesday, April 1, 1884, in the ordinary calendar.
+- On each step the events due on that tick fire in the order they were scheduled, then the
+  per-step rules run in the order they were added.
+
 ## Reference designs
 
 The reference images are in `docs/design`. `packages/app/src/screens/registry.ts` maps each

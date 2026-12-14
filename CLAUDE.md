@@ -54,6 +54,8 @@ enums, namespaces or parameter properties.
 
 - `npm test` runs every test.
 - `npm run typecheck` checks types.
+- `npm run world -- <seed> [days]` builds and runs a world with no graphics and prints its hash and
+  the time taken.
 - `npm run shots` renders every interface screen to `out/screens` as SVG and PNG.
 - `npm run compare -- <screen-id>` writes `out/compare/<screen-id>.png`, the design above the render.
 - `npm run test:visual` scores every screen against its design (needs Google Chrome).
