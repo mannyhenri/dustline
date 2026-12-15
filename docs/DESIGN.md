@@ -21,6 +21,16 @@ These choices are fixed. Every later step depends on them.
 - On each step the events due on that tick fire in the order they were scheduled, then the
   per-step rules run in the order they were added.
 
+## Land
+
+- The coarse land is a grid of 257 x 257 heights, 31.25 m apart, made once per world.
+- The territory is 32 x 32 chunks of 250 m. A chunk holds 129 x 129 fine samples, 1.953125 m apart;
+  its last row and column are the first of the next chunk.
+- The fine height of a point depends only on the coarse land, the seed and the point's position.
+- Rock lies in level layers. Hard layers stand as cliffs above benches; soft layers make slopes.
+- `world` uses no sine, cosine, exponential, logarithm or power functions, whose results can differ
+  between machines.
+
 ## Reference designs
 
 The reference images are in `docs/design`. `packages/app/src/screens/registry.ts` maps each

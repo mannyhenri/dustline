@@ -10,10 +10,12 @@ characters, names and story are its own.
 
 ![Riding toward town at evening](docs/screenshots/riding.png)
 
-> **Status: early.** Steps 0 and 1 of 48 are done: the project base and the deterministic core (time,
-> calendar, scheduler, event log, world hash, seeded random numbers), plus the 15 interface screens,
-> which are drawn by code and show fixed sample content. The land, simulation, animation system and
-> game rules described below are the plan, not yet built. `PROGRESS.md` has the current state.
+> **Status: early.** Steps 0 to 2 of 48 are done: the project base, the deterministic core (time,
+> calendar, scheduler, event log, world hash, seeded random numbers) and the shape of the land
+> (eroded terrain with mountains, canyon country, plains and a basin, built chunk by chunk on
+> demand), plus the 15 interface screens, which are drawn by code and show fixed sample content.
+> Water, settlements, the simulation, the animation system and the game rules described below are
+> the plan, not yet built. `PROGRESS.md` has the current state.
 
 ## The idea
 
@@ -115,7 +117,10 @@ npm test             # every test
 npm run typecheck    # type check
 npm run build        # write packages/app/dist
 npm run world -- 1884 30   # run a world from a seed for 30 days, print its hash
+npm run map -- 1884 7 42   # write a shaded map of each territory to out/maps
 ```
+
+![The land of territory 1884](docs/maps/territory-1884.png)
 
 Tools for the interface screens:
 

@@ -10,6 +10,7 @@
     "test:visual": "node --test \"packages/headless/visual/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
     "world": "node packages/headless/src/run.ts",
+    "map": "node packages/headless/src/map.ts",
     "render": "node packages/headless/src/cli.ts render",
     "shots": "node packages/headless/src/cli.ts shots",
     "compare": "node packages/headless/src/cli.ts compare",

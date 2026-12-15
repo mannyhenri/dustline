@@ -4,7 +4,7 @@ One step at a time. A step is ticked only when its tests and all earlier tests p
 
 - [x] Step 0. Set up the project
 - [x] Step 1. The clockwork
-- [ ] Step 2. The shape of the land
+- [x] Step 2. The shape of the land
 - [ ] Step 3. Water
 - [ ] Step 4. Climate and living zones
 - [ ] Step 5. Plants and rocks
@@ -76,6 +76,28 @@ in 100 separate runs of `npm run world -- 1884 3`, and 20 different seeds gave 2
 hash `216e4586a63f80a39809cde2a3cf4ff1`; 365 days took 1,200 ms. The world holds only the clock so
 far, so these times say nothing yet about a populated world.
 
+## Step 2 results
+
+Measured on 2026-12-14. `npm test`: 102 of 102 pass (10 new). The coarse pass (257 x 257 points,
+24 rounds of water erosion) took 675, 680 and 714 ms in three runs of `npm run map -- 1884`, against
+a limit of 10 seconds. A chunk (129 x 129 samples, 1.95 m apart) was identical after four different
+neighbour orders on three seeds, and every shared edge and corner tested matched exactly. Lowest
+values over seeds 1 to 200: mountains standing 400 m over the plains cover 10.6% of the territory,
+the highest peak is 884 m over the plains, level plains cover 26.7%, canyon country 8.1%; of canyon
+country 42.7% is flat top and 23.8% is cut 60 m or more below it, the deepest canyon is 244 m; in
+the steepest canyon chunk 32.4% is cliff, 22.1% is bench or floor, and 7 rock layers show. All
+five landforms are present in all 200. Maps of three territories are in `docs/maps`.
+
+Two tests were corrected while building, neither loosened: the check for machine-dependent maths
+wrongly matched the `/**` of ordinary comments, and mesa-top flatness was being measured in the
+steepest canyon chunk, which sometimes holds no mesa top; it is now measured in the chunk with the
+most top. The limit (slope under 5%) is unchanged.
+
+Known flaws, seen on the maps: where a mountain range runs square to the grid, some valleys run in
+straight parallel lines; the basin is shallow and hard to see; canyon country is one round mesa
+with one main canyon, the same pattern in every territory. Terrain has its own hash
+(`terrainHash`) and is not yet part of the world hash, so existing world hashes are unchanged.
+
 ## Next
 
-Step 2. The shape of the land.
+Step 3. Water.
